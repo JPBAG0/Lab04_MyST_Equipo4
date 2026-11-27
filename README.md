@@ -30,6 +30,8 @@ python main.py
 
 `python main.py --rapido` corre un fold, una semilla y 2,000 pasos para comprobar que todo conecta. Las pruebas se corren con `python -m pytest -q tests`.
 
+`python main.py --prueba` agrega la evaluación en el conjunto de prueba (`trade_log_fold_k.csv`, `equity_curves_test_fold_k.png` y `metrics_summary.csv`). No corre por omisión: la prueba se toca una sola vez, con los hiperparámetros congelados. El agente que va a prueba en cada fold es la semilla con mayor retorno en validación.
+
 ## Estructura
 ```
 Lab04_MyST_Equipo4/
