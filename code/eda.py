@@ -26,7 +26,7 @@ from statsmodels.stats.diagnostic import acorr_ljungbox
 from statsmodels.tools.sm_exceptions import InterpolationWarning
 from statsmodels.tsa.stattools import acf, adfuller, kpss
 
-from data import FOLDS, retornos_horarios
+from data import FOLDS, VENTANA_LARGA, calcular_features, retornos_horarios
 
 HORAS_POR_ANO = 24 * 365
 FIN_ENTRENAMIENTO = FOLDS[4]["train"][1]
@@ -61,6 +61,37 @@ ESTILO = {
 TAMANO_PAGINA = (11, 8.5)
 
 
+# ---------------------------------------------------------------- ventanas y huecos
+
+def efecto_de_los_huecos(precios: pd.DataFrame) -> pd.DataFrame:
+    """Por ano: cuanto se desfasan las ventanas medidas en filas y que cuesta medirlas en horas.
+
+    Describe el archivo completo (como la auditoria) para justificar las ventanas de calendario de
+    data.calcular_variables; no ajusta nada. La version por filas se calcula aqui solo para comparar.
+    """
+    fechas = precios.index.to_series()
+    horas_24_filas = (fechas - fechas.shift(24)) / pd.Timedelta(hours=1)
+    horas_168_filas = (fechas - fechas.shift(VENTANA_LARGA)) / pd.Timedelta(hours=1)
+    retorno_por_filas = np.log(precios["close"] / precios["close"].shift(1))
+    vol_168_filas = retorno_por_filas.rolling(VENTANA_LARGA).std()
+    features = calcular_features(precios)
+    vol_168_calendario = features["vol_168"]
+    calentado = precios.index >= precios.index[0] + pd.Timedelta(hours=VENTANA_LARGA)
+    sin_observacion = features.isna().any(axis=1) & calentado
+    tabla = pd.DataFrame(
+        {
+            "barras": fechas.groupby(fechas.dt.year).size(),
+            "frac_ventana_24_filas_mayor_24h": (horas_24_filas > 24).groupby(fechas.dt.year).mean(),
+            "frac_ventana_168_filas_mayor_168h": (horas_168_filas > VENTANA_LARGA).groupby(fechas.dt.year).mean(),
+            "vol_168_media_por_filas": vol_168_filas.groupby(fechas.dt.year).mean(),
+            "vol_168_media_por_calendario": vol_168_calendario.groupby(fechas.dt.year).mean(),
+            "barras_sin_observacion": sin_observacion.groupby(fechas.dt.year).sum(),
+        }
+    )
+    tabla["sesgo_vol_168_por_filas"] = tabla["vol_168_media_por_filas"] / tabla["vol_168_media_por_calendario"] - 1.0
+    return tabla.rename_axis("ano").reset_index()
+
+
 # ---------------------------------------------------------------- regimenes
 
 def cierre_diario(precios: pd.DataFrame) -> pd.Series:
@@ -81,7 +112,7 @@ def _alternar(puntos: list[tuple[pd.Timestamp, str]], diaria: pd.Series) -> list
     return resultado
 
 
-def _primera_fase_invalida(puntos: list, diaria: pd.Series) -> list[int] | None:
+def _primera_fase_invalida(puntos: list, diaria: pd.Series, amplitud: float, fase_minima_dias: int) -> list[int] | None:
     """Indices de los puntos que hay que quitar para eliminar la primera fase corta o de poca amplitud.
 
     Una fase en un extremo de la muestra solo se valida por duracion (su amplitud esta censurada);
@@ -90,9 +121,9 @@ def _primera_fase_invalida(puntos: list, diaria: pd.Series) -> list[int] | None:
     fechas = [diaria.index[0], *[fecha for fecha, _ in puntos], diaria.index[-1]]
     ultima = len(fechas) - 2
     for j in range(ultima + 1):
-        corta = fechas[j + 1] - fechas[j] < pd.Timedelta(days=FASE_MINIMA_DIAS)
+        corta = fechas[j + 1] - fechas[j] < pd.Timedelta(days=fase_minima_dias)
         movimiento = abs(np.log(diaria[fechas[j + 1]] / diaria[fechas[j]]))
-        debil = 0 < j < ultima and movimiento < np.log(1.0 + AMPLITUD_MINIMA)
+        debil = 0 < j < ultima and movimiento < np.log(1.0 + amplitud)
         if corta or debil:
             if j == 0:
                 return [0]
@@ -102,9 +133,14 @@ def _primera_fase_invalida(puntos: list, diaria: pd.Series) -> list[int] | None:
     return None
 
 
-def puntos_de_giro(diaria: pd.Series) -> list[tuple[pd.Timestamp, str]]:
+def puntos_de_giro(
+    diaria: pd.Series,
+    ventana_dias: int = VENTANA_GIRO_DIAS,
+    amplitud: float = AMPLITUD_MINIMA,
+    fase_minima_dias: int = FASE_MINIMA_DIAS,
+) -> list[tuple[pd.Timestamp, str]]:
     """Picos y valles alternados del cierre diario con la regla de ventana, amplitud y duracion."""
-    ventana = 2 * VENTANA_GIRO_DIAS + 1
+    ventana = 2 * ventana_dias + 1
     es_pico = diaria == diaria.rolling(ventana, center=True, min_periods=1).max()
     es_valle = diaria == diaria.rolling(ventana, center=True, min_periods=1).min()
     candidatos = sorted(
@@ -112,9 +148,22 @@ def puntos_de_giro(diaria: pd.Series) -> list[tuple[pd.Timestamp, str]]:
     )
     interiores = [c for c in candidatos if diaria.index[0] < c[0] < diaria.index[-1]]
     puntos = _alternar(interiores, diaria)
-    while (quitar := _primera_fase_invalida(puntos, diaria)) is not None:
+    while (quitar := _primera_fase_invalida(puntos, diaria, amplitud, fase_minima_dias)) is not None:
         puntos = _alternar([p for i, p in enumerate(puntos) if i not in quitar], diaria)
     return puntos
+
+
+def sensibilidad_del_fechado(diaria: pd.Series) -> pd.DataFrame:
+    """Numero de regimenes y coincidencia con la especificacion base al variar ventana, amplitud y duracion."""
+    base = puntos_de_giro(diaria)
+    filas = []
+    for ventana in (60, 90, 120):
+        for amplitud in (0.20, 0.30):
+            for fase_minima in (30, 60, 90):
+                puntos = puntos_de_giro(diaria, ventana, amplitud, fase_minima)
+                filas.append({"ventana_dias": ventana, "amplitud_minima": amplitud, "fase_minima_dias": fase_minima,
+                              "regimenes": len(puntos) + 1, "igual_a_la_base": puntos == base})
+    return pd.DataFrame(filas)
 
 
 def fases_de_mercado(diaria: pd.Series, puntos: list[tuple[pd.Timestamp, str]]) -> pd.DataFrame:
@@ -277,7 +326,7 @@ def _texto_celda(valor: object) -> str:
     return str(valor)
 
 
-def _pagina_tabla(pdf: PdfPages, titulo: str, tabla: pd.DataFrame, nota: str) -> None:
+def figura_tabla(titulo: str, tabla: pd.DataFrame, nota: str) -> plt.Figure:
     """Pagina con una tabla (encabezados partidos en renglones) y una nota al pie."""
     figura, eje = plt.subplots(figsize=TAMANO_PAGINA)
     eje.axis("off")
@@ -294,11 +343,10 @@ def _pagina_tabla(pdf: PdfPages, titulo: str, tabla: pd.DataFrame, nota: str) ->
             celda.set_text_props(color=TINTA, weight="bold")
             celda.set_height(celda.get_height() * 2.2)
     figura.text(0.05, 0.04, nota, fontsize=8.5, color=TINTA_2, wrap=True, va="bottom")
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
-def pagina_auditoria(pdf: PdfPages, auditoria: dict, precios_completos: pd.DataFrame) -> None:
+def figura_auditoria(auditoria: dict, precios_completos: pd.DataFrame) -> plt.Figure:
     """Resumen de la limpieza del CSV y horas faltantes por ano."""
     figura, (texto, barras) = plt.subplots(1, 2, figsize=TAMANO_PAGINA, gridspec_kw={"width_ratios": [1.1, 1]})
     figura.suptitle("Calidad del archivo de Canvas y limpieza de cargar_precios()", x=0.05, ha="left",
@@ -318,6 +366,9 @@ def pagina_auditoria(pdf: PdfPages, auditoria: dict, precios_completos: pd.DataF
         f"{auditoria['primera_hora_del_hueco_mas_largo']:%Y-%m-%d %H:%M}",
         f"Barras con volumen cero: {auditoria['barras_volumen_cero']:,}",
         f"Barras con OHLC incoherente: {auditoria['barras_ohlc_incoherentes']:,}",
+        "|apertura(t) / cierre(t-1) - 1|, barras seguidas:",
+        f"  mediana {auditoria['salto_apertura_vs_cierre_previo_mediana']:.1e}, "
+        f"p99 {auditoria['salto_apertura_vs_cierre_previo_p99']:.2%}",
         "",
         "No se rellenan horas: rellenar inventaria precios",
         "a los que el entorno podria operar. Las variables",
@@ -336,11 +387,10 @@ def pagina_auditoria(pdf: PdfPages, auditoria: dict, precios_completos: pd.DataF
     barras.set_ylabel("Horas faltantes")
     barras.legend(loc="upper left")
     figura.tight_layout(rect=(0, 0, 1, 0.94))
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
-def pagina_regimenes(pdf: PdfPages, precios: pd.DataFrame, fases: pd.DataFrame) -> None:
+def figura_regimenes(precios: pd.DataFrame, fases: pd.DataFrame) -> plt.Figure:
     """Precio en escala logaritmica y drawdown desde el maximo historico, con los regimenes sombreados."""
     figura, (eje_precio, eje_dd) = plt.subplots(2, 1, figsize=TAMANO_PAGINA, sharex=True,
                                                 gridspec_kw={"height_ratios": [2, 1]})
@@ -366,11 +416,10 @@ def pagina_regimenes(pdf: PdfPages, precios: pd.DataFrame, fases: pd.DataFrame) 
     eje_dd.yaxis.set_major_formatter(PercentFormatter(1.0))
     eje_dd.legend(loc="lower left")
     figura.tight_layout()
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
-def pagina_distribucion(pdf: PdfPages, retornos: pd.Series) -> None:
+def figura_distribucion(retornos: pd.Series) -> plt.Figure:
     """Densidad empirica del retorno horario estandarizado contra la normal y grafica QQ."""
     z = retornos.dropna()
     z = (z - z.mean()) / z.std()
@@ -394,11 +443,10 @@ def pagina_distribucion(pdf: PdfPages, retornos: pd.Series) -> None:
     qq.set_ylabel("Cuantil observado")
     qq.legend(loc="upper left")
     figura.tight_layout(rect=(0, 0, 1, 0.94))
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
-def pagina_autocorrelacion(pdf: PdfPages, tabla_acf: pd.DataFrame, observaciones: int) -> None:
+def figura_autocorrelacion(tabla_acf: pd.DataFrame, observaciones: int) -> plt.Figure:
     """ACF de r, |r| y r^2 con la banda de 95% bajo ruido blanco."""
     banda = 1.96 / np.sqrt(observaciones)
     titulos = {"r": "Retorno r", "abs_r": "Retorno absoluto |r|", "r2": "Retorno al cuadrado r^2"}
@@ -415,11 +463,10 @@ def pagina_autocorrelacion(pdf: PdfPages, tabla_acf: pd.DataFrame, observaciones
         eje.legend(loc="upper right", fontsize=8)
     ejes[-1].set_xlabel("Rezago (horas; marcas cada 24 h)")
     figura.tight_layout(rect=(0, 0, 1, 0.95))
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
-def pagina_volatilidad(pdf: PdfPages, precios: pd.DataFrame, fases: pd.DataFrame) -> None:
+def figura_volatilidad(precios: pd.DataFrame, fases: pd.DataFrame) -> plt.Figure:
     """Volatilidad movil de 30 dias (agrupamiento) y retorno absoluto medio por hora UTC."""
     retornos = retornos_horarios(precios)
     movil = retornos.rolling("720h", min_periods=360).std() * np.sqrt(HORAS_POR_ANO)
@@ -440,8 +487,7 @@ def pagina_volatilidad(pdf: PdfPages, precios: pd.DataFrame, fases: pd.DataFrame
     eje_hora.set_xticks(range(24))
     eje_hora.legend(loc="upper left")
     figura.tight_layout()
-    pdf.savefig(figura)
-    plt.close(figura)
+    return figura
 
 
 # ---------------------------------------------------------------- orquestacion
@@ -491,32 +537,54 @@ def generar_eda(precios: pd.DataFrame, auditoria: dict, carpeta: Path) -> dict[s
     diarios = np.log(diaria / diaria.shift(1))
     tablas = {
         "regimenes": caracterizar_regimenes(train, fases),
+        "sensibilidad_regimenes": sensibilidad_del_fechado(diaria),
         "retornos": pd.DataFrame([estadisticos_retornos(retornos, "horario"), estadisticos_retornos(diarios, "diario")]),
         "ljung_box": ljung_box(retornos, [24, 168]),
         "estacionariedad": estacionariedad_por_fold(precios),
         "acf": autocorrelaciones(retornos, 168),
+        "ventanas": efecto_de_los_huecos(precios),
     }
     for nombre, tabla in tablas.items():
         tabla.to_csv(carpeta / f"eda_{nombre}.csv", index=nombre == "acf")
 
     with plt.rc_context(ESTILO), PdfPages(carpeta / "btcusdt_eda.pdf") as pdf:
-        pagina_auditoria(pdf, auditoria, precios)
-        pagina_regimenes(pdf, train, fases)
-        _pagina_tabla(pdf, "Caracterizacion de regimenes (train 2017-08 a 2024-12)", _regimenes_para_pdf(tablas["regimenes"]),
-                      "Retorno y drawdown sobre cierres horarios dentro de la fase; volatilidad = desviacion del "
-                      "retorno horario por raiz de 8,760. Los regimenes son descriptivos: el fechado usa una ventana "
-                      "centrada y no es causal.")
-        pagina_distribucion(pdf, retornos)
-        _pagina_tabla(pdf, "Estadisticos de retornos logaritmicos (train)", _retornos_para_pdf(tablas["retornos"]),
-                      "Curtosis en exceso (normal = 0). frac_mas_4_desv compara la frecuencia observada de "
-                      "retornos a mas de 4 desviaciones con la que tendria una normal. Un p-valor de 0 es un "
-                      "subdesbordamiento numerico (p < 1e-300).")
-        pagina_autocorrelacion(pdf, tablas["acf"], retornos.count())
-        _pagina_tabla(pdf, "Ljung-Box (H0: sin autocorrelacion hasta el rezago)", tablas["ljung_box"],
-                      "r = retorno horario, abs_r = |r|, r2 = r^2. Un p-valor de 0 es un subdesbordamiento numerico.")
-        _pagina_tabla(pdf, "Estacionariedad por fold de entrenamiento: ADF (H0 raiz unitaria) y KPSS (H0 estacionaria)",
-                      _estacionariedad_para_pdf(tablas["estacionariedad"]),
-                      "Conclusion al 5%: estacionaria si ADF rechaza y KPSS no; no estacionaria si al reves; "
-                      "ambigua en otro caso. KPSS solo tabula p-valores entre 0.01 y 0.10.")
-        pagina_volatilidad(pdf, train, fases)
+        # (figura, nombre del PNG suelto para el reporte o None si solo va en el PDF), en orden de pagina.
+        paginas = [
+            (figura_auditoria(auditoria, precios), "eda_auditoria"),
+            (figura_tabla("Efecto de los huecos por ano: ventanas por filas contra ventanas de calendario",
+                          tablas["ventanas"],
+                          "frac_ventana: fraccion de ventanas de 24 o 168 filas que abarcan mas horas que filas. "
+                          "sesgo_vol_168_por_filas: media de vol_168 por filas entre media por calendario, menos 1. "
+                          "barras_sin_observacion: barras posteriores a un hueco largo sin datos suficientes para "
+                          "las variables del estado (se descartan)."), None),
+            (figura_regimenes(train, fases), "eda_regimenes"),
+            (figura_tabla("Caracterizacion de regimenes (train 2017-08 a 2024-12)",
+                          _regimenes_para_pdf(tablas["regimenes"]),
+                          "Retorno y drawdown sobre cierres horarios dentro de la fase; volatilidad = desviacion del "
+                          "retorno horario por raiz de 8,760. Los regimenes son descriptivos: el fechado usa una "
+                          "ventana centrada y no es causal."), None),
+            (figura_tabla("Sensibilidad del fechado de regimenes a sus tres parametros",
+                          tablas["sensibilidad_regimenes"],
+                          "Base: ventana 90 dias, amplitud 20%, fase minima 60 dias. igual_a_la_base indica si los "
+                          "puntos de giro son exactamente los mismos."), None),
+            (figura_distribucion(retornos), "eda_distribucion"),
+            (figura_tabla("Estadisticos de retornos logaritmicos (train)", _retornos_para_pdf(tablas["retornos"]),
+                          "Curtosis en exceso (normal = 0). frac_mas_4_desv compara la frecuencia observada de "
+                          "retornos a mas de 4 desviaciones con la que tendria una normal. Un p-valor de 0 es un "
+                          "subdesbordamiento numerico (p < 1e-300)."), None),
+            (figura_autocorrelacion(tablas["acf"], retornos.count()), "eda_autocorrelacion"),
+            (figura_tabla("Ljung-Box (H0: sin autocorrelacion hasta el rezago)", tablas["ljung_box"],
+                          "r = retorno horario, abs_r = |r|, r2 = r^2. Un p-valor de 0 es un subdesbordamiento "
+                          "numerico."), None),
+            (figura_tabla("Estacionariedad por fold de entrenamiento: ADF (H0 raiz unitaria) y KPSS (H0 estacionaria)",
+                          _estacionariedad_para_pdf(tablas["estacionariedad"]),
+                          "Conclusion al 5%: estacionaria si ADF rechaza y KPSS no; no estacionaria si al reves; "
+                          "ambigua en otro caso. KPSS solo tabula p-valores entre 0.01 y 0.10."), None),
+            (figura_volatilidad(train, fases), "eda_volatilidad"),
+        ]
+        for figura, nombre_png in paginas:
+            pdf.savefig(figura)
+            if nombre_png is not None:
+                figura.savefig(carpeta / f"{nombre_png}.png", dpi=150)
+            plt.close(figura)
     return tablas
