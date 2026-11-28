@@ -108,6 +108,13 @@ def cierre_hace(cierre: pd.Series, horas: int) -> pd.Series:
     return pd.Series(pasado.to_numpy(), index=cierre.index)
 
 
+def retornos_horarios(precios: pd.DataFrame) -> pd.Series:
+    """Log-retorno cierre a cierre solo entre barras separadas por exactamente una hora; NaN tras un hueco."""
+    cierre = precios["close"]
+    contigua = precios.index.to_series().diff() == UNA_HORA
+    return np.log(cierre / cierre.shift(1)).where(contigua)
+
+
 def promedio_movil(serie: pd.Series, horas: int) -> pd.Series:
     """Promedio en las ultimas `horas` horas de calendario; exige al menos la mitad de las observaciones."""
     return serie.rolling(f"{horas}h", min_periods=horas // 2).mean()
@@ -131,8 +138,7 @@ def calcular_features(precios: pd.DataFrame) -> pd.DataFrame:
     """
     cierre = precios["close"]
     ret_1 = np.log(cierre / cierre_hace(cierre, 1))
-    contigua = precios.index.to_series().diff() == UNA_HORA
-    ret_horario = ret_1.where(contigua)
+    ret_horario = retornos_horarios(precios)
     volumen = precios["volumen_usdt"]
     hora = precios.index.hour
     features = pd.DataFrame(
