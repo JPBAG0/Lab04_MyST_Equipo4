@@ -57,15 +57,24 @@ Lab04_MyST_Equipo4/
 - Los estadísticos de normalización salen solo del entrenamiento de cada fold.
 
 ## Datos
-El archivo de Canvas trae 75,588 filas. De ellas, 506 son fechas repetidas con los mismos precios y se descartan; quedan 75,082 barras. Faltan 1,114 horas del calendario, 987 de ellas en 2025 y 2026. No se rellenan: la columna `hueco` las marca.
+El archivo de Canvas trae 75,588 filas (`auditar_datos()` en `code/data.py` reproduce estas cifras):
+- 672 marcas Unix vienen en microsegundos (2025-02-12 a 2025-03-11) y se convierten a milisegundos.
+- 43 marcas de febrero de 2018 caen a las hh:28 y se redondean hacia abajo a la hora; ninguna choca con otra barra.
+- 506 filas repiten una fecha, todas con valores idénticos a su copia; se descartan y quedan 75,082 barras.
+- Faltan 1,114 horas del calendario (987 en 2025 y 2026), en 376 huecos; el más largo es de 145 horas (desde 2025-07-16 00:00). Falta la barra de las 00:00 en 257 días de 2025 y en los 116 días de 2026.
+- No se rellenan: la columna `hueco` las marca y las variables usan ventanas en horas de calendario, para que su significado sea el mismo en entrenamiento y en prueba.
 
 ## Pendiente
-- Análisis exploratorio (`btcusdt_eda.pdf`) y análisis de variables por fold (`feature_analysis_fold_k.csv`).
+- Conectar en `main.py` `generar_eda()` y `generar_analisis_variables()` (ya generan `btcusdt_eda.pdf` y `feature_analysis_fold_k.csv`).
 - Búsqueda de hiperparámetros en validación y segundo algoritmo.
-- Benchmark del S&P 500.
+- Datos del S&P 500: falta confirmar la fuente con el profesor; `indexar()` en `code/evaluate.py` ya construye el benchmark con la serie que se le pase.
 - Evaluación en prueba (una sola vez), `trade_log_fold_k.csv`, `equity_curves_test_fold_k.png`, `training_curves_fold_k.png` y `metrics_summary.csv`.
 - Sensibilidad a la resolución intrabarra y al retraso de una barra, y ablación de variables.
 - Reporte, recorrido del código y presentación.
 
 ## Uso de asistencia de IA
-El esqueleto inicial (estructura, entorno, contabilidad, pruebas y `main.py`) se generó con Claude Code y fue revisado por el equipo. PENDIENTE: completar esta sección al cierre.
+El esqueleto inicial (estructura, entorno, contabilidad, pruebas y `main.py`) se generó con Claude Code y fue revisado por el equipo.
+
+- Datos, análisis exploratorio, selección de variables y métricas (Gian): se usó Claude Code para escribir `code/eda.py`, `code/analisis_variables.py`, los cambios a `code/data.py` y `code/evaluate.py`, sus pruebas y los borradores de `docs/secciones/`. Las decisiones de diseño (ventanas de calendario, criterio de regímenes, piso de información mutua por desplazamientos circulares, selección con el train del fold 1) se discutieron y aprobaron antes de implementarse, y cada cifra de los borradores sale de un artefacto que genera el código.
+
+PENDIENTE: completar esta sección al cierre con las partes de Ian y JP.
