@@ -66,6 +66,7 @@ def auditar_datos(crudo: pd.DataFrame) -> dict[str, object]:
         "horas_faltantes": len(faltantes),
         "horas_faltantes_por_ano": pd.Series(faltantes.year).value_counts().sort_index().to_dict(),
         "faltantes_a_las_00h": int((faltantes.hour == 0).sum()),
+        "faltantes_a_las_00h_por_ano": pd.Series(faltantes[faltantes.hour == 0].year).value_counts().sort_index().to_dict(),
         "huecos": len(huecos),
         "hueco_mas_largo_horas": int(huecos.max()),
         "primera_hora_del_hueco_mas_largo": huecos.idxmax() - huecos.max() * UNA_HORA,

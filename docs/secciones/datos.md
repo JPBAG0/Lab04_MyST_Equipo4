@@ -22,7 +22,7 @@ El enunciado habla de 75,558 registros; el archivo trae 75,588 filas. La auditor
 | Barras con OHLC incoherente (máximo menor que apertura o cierre, etc.) | 0 | ninguno |
 | Barras con volumen cero | 4 | se conservan; `volumen_rel` suma 1 USDT para evitar log(0) |
 
-Después de limpiar quedan **75,082 barras únicas** de las 76,196 horas del calendario: **faltan 1,114 horas en 376 huecos**. Faltan 7, 61, 28, 17 y 13 horas en 2017 a 2021, 1 en 2023, **687 en 2025 y 300 en 2026**. El hueco más largo dura 145 horas, desde 2025-07-16 00:00. De las horas faltantes, 374 son la barra de las 00:00: desde abril de 2025 el archivo omite casi a diario la primera hora del día. Es un defecto del archivo, no una pausa del mercado (BTC opera 24/7).
+Después de limpiar quedan **75,082 barras únicas** de las 76,196 horas del calendario: **faltan 1,114 horas en 376 huecos**. Faltan 7, 61, 28, 17 y 13 horas en 2017 a 2021, 1 en 2023, **687 en 2025 y 300 en 2026**. El hueco más largo dura 145 horas, desde 2025-07-16 00:00. De las horas faltantes, 374 son la barra de las 00:00: 257 en 2025 y 116 en 2026, es decir, todos los días del 1 de enero al 26 de abril de 2026. Es un defecto del archivo, no una pausa del mercado (BTC opera 24/7).
 
 ![Auditoría del archivo y horas faltantes por año](../../artifacts/eda_auditoria.png)
 

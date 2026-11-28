@@ -362,6 +362,7 @@ def figura_auditoria(auditoria: dict, precios_completos: pd.DataFrame) -> plt.Fi
         f"Horas del calendario: {auditoria['horas_en_calendario']:,}",
         f"Horas faltantes: {auditoria['horas_faltantes']:,} en {auditoria['huecos']:,} huecos",
         f"  faltantes a las 00:00 UTC: {auditoria['faltantes_a_las_00h']:,}",
+        "  por ano: " + ", ".join(f"{a}: {n}" for a, n in auditoria["faltantes_a_las_00h_por_ano"].items()),
         f"Hueco mas largo: {auditoria['hueco_mas_largo_horas']} h desde "
         f"{auditoria['primera_hora_del_hueco_mas_largo']:%Y-%m-%d %H:%M}",
         f"Barras con volumen cero: {auditoria['barras_volumen_cero']:,}",
