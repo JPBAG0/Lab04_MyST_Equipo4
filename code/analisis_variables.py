@@ -24,7 +24,7 @@ from matplotlib.patches import Patch
 from sklearn.feature_selection import mutual_info_regression
 from statsmodels.tsa.stattools import acf
 
-from data import FAMILIAS, FOLDS, SEED, VARIABLES_ESTADO, calcular_variables
+from data import FAMILIAS, FOLDS, SEED, VARIABLES_ESTADO, calcular_variables, preparar_fold
 from eda import AZUL, ESTILO, NARANJA, TINTA_2, adf_y_kpss
 
 HORIZONTES_OBJETIVO = (1, 24)  # 1 h y el horizonte de la operacion en el entorno
@@ -197,6 +197,23 @@ def seleccion_por_fold(tablas: dict[int, pd.DataFrame], variables: pd.DataFrame)
     return tabla.rename_axis("variable").reset_index()
 
 
+def desplazamiento_normalizado(precios: pd.DataFrame) -> pd.DataFrame:
+    """Media y desviacion de cada variable del estado ya normalizada, por fold y tramo.
+
+    El normalizador se ajusta con el train de cada fold (media 0 y desviacion 1 ahi); en validacion
+    y prueba se aplica congelado. Una media lejos de 0 o una desviacion lejos de 1 en prueba indica
+    que el periodo de prueba cae fuera de lo que el train considera normal (cambio de regimen).
+    """
+    filas = []
+    for fold in FOLDS:
+        for tramo, datos in preparar_fold(precios, fold).tramos.items():
+            z = datos.observaciones
+            for variable in z.columns:
+                filas.append({"fold": fold, "tramo": tramo, "variable": variable, "media_z": z[variable].mean(),
+                              "desviacion_z": z[variable].std(), "frac_negativa": (z[variable] < 0).mean()})
+    return pd.DataFrame(filas)
+
+
 def graficar_seleccion(resumen: pd.DataFrame, ruta: Path) -> None:
     """Barras de MI media sobre el piso por variable; las descartadas llevan su motivo escrito."""
     orden = resumen.sort_values("mi_sobre_piso_medio")
@@ -230,5 +247,6 @@ def generar_analisis_variables(precios: pd.DataFrame, carpeta: Path) -> dict[int
     resumen = proponer_estado({FOLD_SELECCION: tablas[FOLD_SELECCION]}, variables)
     resumen.to_csv(carpeta / "feature_selection.csv", index=False)
     seleccion_por_fold(tablas, variables).to_csv(carpeta / "feature_selection_por_fold.csv", index=False)
+    desplazamiento_normalizado(precios).to_csv(carpeta / "feature_shift.csv", index=False)
     graficar_seleccion(resumen, carpeta / "feature_selection.png")
     return tablas
