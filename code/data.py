@@ -125,38 +125,67 @@ def desviacion_movil(serie: pd.Series, horas: int) -> pd.Series:
     return serie.rolling(f"{horas}h", min_periods=horas // 2).std()
 
 
-def calcular_features(precios: pd.DataFrame) -> pd.DataFrame:
-    """Regresa las variables de mercado; la fila t usa solo barras hasta t (ventanas hacia atras).
+def maximo_movil(serie: pd.Series, horas: int) -> pd.Series:
+    """Maximo en las ultimas `horas` horas de calendario, con el mismo minimo de datos."""
+    return serie.rolling(f"{horas}h", min_periods=horas // 2).max()
+
+
+# Familias de variables, para el analisis por fold y la ablacion (pregunta 7 de la seccion 4).
+FAMILIAS: dict[str, list[str]] = {
+    "retorno": ["ret_1", "ret_4", "ret_24", "ret_72", "ret_168"],
+    "volatilidad": ["vol_24", "vol_168", "rango", "parkinson_24", "ratio_vol"],
+    "tendencia": ["tendencia_168", "dist_max_168", "rsi_14"],
+    "actividad": ["volumen_rel", "operaciones_rel"],
+    "calendario": ["hora_sen", "hora_cos"],
+}
+# Contenido del estado de informacion. PROVISIONAL: se decide con feature_analysis_fold_k.csv.
+VARIABLES_ESTADO = [
+    "ret_1", "ret_4", "ret_24", "vol_24", "vol_168", "rango",
+    "tendencia_168", "volumen_rel", "hora_sen", "hora_cos",
+]
+
+
+def calcular_variables(precios: pd.DataFrame) -> pd.DataFrame:
+    """Regresa todas las variables candidatas; la fila t usa solo barras hasta t (ventanas hacia atras).
 
     Las ventanas se miden en horas de calendario, no en filas: desde abril de 2025 el archivo
     omite casi a diario la barra de las 00:00, y una ventana de 24 filas abarcaria 25 horas o mas
     en validacion y prueba pero 24 en entrenamiento. La volatilidad usa solo retornos entre barras
     consecutivas, para que un salto sobre un hueco no se cuente como un retorno horario.
-
-    Conjunto PROVISIONAL: el contenido definitivo se decide con el analisis de autocorrelacion,
-    estacionariedad e informacion mutua de los folds de entrenamiento (3.2 y 3.8).
     """
     cierre = precios["close"]
-    ret_1 = np.log(cierre / cierre_hace(cierre, 1))
     ret_horario = retornos_horarios(precios)
-    volumen = precios["volumen_usdt"]
+    log_rango = np.log(precios["high"] / precios["low"])
+    volumen, operaciones = precios["volumen_usdt"], precios["operaciones"]
+    vol_24 = desviacion_movil(ret_horario, 24)
+    vol_168 = desviacion_movil(ret_horario, VENTANA_LARGA)
+    ganancia_media = promedio_movil(ret_horario.clip(lower=0.0), 14)
+    perdida_media = promedio_movil((-ret_horario).clip(lower=0.0), 14)
     hora = precios.index.hour
-    features = pd.DataFrame(
-        {
-            "ret_1": ret_1,
-            "ret_4": np.log(cierre / cierre_hace(cierre, 4)),
-            "ret_24": np.log(cierre / cierre_hace(cierre, 24)),
-            "vol_24": desviacion_movil(ret_horario, 24),
-            "vol_168": desviacion_movil(ret_horario, VENTANA_LARGA),
-            "rango": np.log(precios["high"] / precios["low"]),
-            "tendencia_168": np.log(cierre / promedio_movil(cierre, VENTANA_LARGA)),
-            "volumen_rel": np.log((volumen + 1.0) / (promedio_movil(volumen, VENTANA_LARGA) + 1.0)),
-            "hora_sen": np.sin(2 * np.pi * hora / 24),
-            "hora_cos": np.cos(2 * np.pi * hora / 24),
-        },
-        index=precios.index,
-    )
-    return features
+    variables = {
+        **{f"ret_{h}": np.log(cierre / cierre_hace(cierre, h)) for h in (1, 4, 24, 72, 168)},
+        "vol_24": vol_24,
+        "vol_168": vol_168,
+        "rango": log_rango,
+        # Parkinson (1980): volatilidad con maximo y minimo, mas eficiente que cierre a cierre.
+        "parkinson_24": np.sqrt(promedio_movil(log_rango**2, 24) / (4.0 * np.log(2.0))),
+        "ratio_vol": np.log(vol_24 / vol_168),
+        "tendencia_168": np.log(cierre / promedio_movil(cierre, VENTANA_LARGA)),
+        "dist_max_168": np.log(cierre / maximo_movil(precios["high"], VENTANA_LARGA)),
+        # RSI de Cutler (promedios simples) de 14 horas, centrado en cero: rango [-0.5, 0.5].
+        "rsi_14": ganancia_media / (ganancia_media + perdida_media) - 0.5,
+        "volumen_rel": np.log((volumen + 1.0) / (promedio_movil(volumen, VENTANA_LARGA) + 1.0)),
+        "operaciones_rel": np.log((operaciones + 1.0) / (promedio_movil(operaciones, VENTANA_LARGA) + 1.0)),
+        "hora_sen": np.sin(2 * np.pi * hora / 24),
+        "hora_cos": np.cos(2 * np.pi * hora / 24),
+    }
+    orden = [nombre for familia in FAMILIAS.values() for nombre in familia]
+    return pd.DataFrame(variables, index=precios.index)[orden]
+
+
+def calcular_features(precios: pd.DataFrame) -> pd.DataFrame:
+    """Variables del estado de informacion (VARIABLES_ESTADO), causales como en `calcular_variables`."""
+    return calcular_variables(precios)[VARIABLES_ESTADO]
 
 
 @dataclass(frozen=True)

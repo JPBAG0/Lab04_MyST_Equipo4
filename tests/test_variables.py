@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from data import calcular_features
+from data import calcular_features, calcular_variables
 
 SEED = 42
 
@@ -17,10 +17,10 @@ def precios_con_huecos(precios_sinteticos: pd.DataFrame) -> pd.DataFrame:
 
 
 def test_variables_causales_con_huecos(precios_con_huecos):
-    """Las variables en la fila i con datos hasta i coinciden con las calculadas sobre la serie completa."""
-    completas = calcular_features(precios_con_huecos)
+    """Todas las candidatas en la fila i con datos hasta i coinciden con las calculadas sobre la serie completa."""
+    completas = calcular_variables(precios_con_huecos)
     for i in (300, 744, 745, 1_000, len(precios_con_huecos) - 1):
-        truncadas = calcular_features(precios_con_huecos.iloc[: i + 1])
+        truncadas = calcular_variables(precios_con_huecos.iloc[: i + 1])
         pd.testing.assert_series_equal(truncadas.iloc[-1], completas.iloc[i], check_names=False, rtol=1e-12)
 
 
