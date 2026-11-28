@@ -160,6 +160,22 @@ def metricas(curva: pd.Series, bitacora: pd.DataFrame) -> dict[str, float]:
     }
 
 
+def relacion_con_btc(curva: pd.Series, precios: pd.DataFrame) -> dict[str, float]:
+    """Correlacion y beta de los retornos horarios de la curva contra los de BTC en el mismo tramo (3.9.3).
+
+    Incluye las horas sin posicion (retorno 0), porque la pregunta es si el resultado del agente se
+    explica por la exposicion a BTC. Una correlacion alta con beta menor a 1 es lo que produciria una
+    posicion larga mantenida solo una fraccion del tiempo (un largo filtrado).
+    """
+    retornos = pd.concat([curva.pct_change(), precios["close"].pct_change()], axis=1, keys=["agente", "btc"]).dropna()
+    covarianza = retornos.cov().loc["agente", "btc"]
+    sin_variacion = retornos["agente"].std() == 0.0  # agente que nunca opera: correlacion no definida
+    return {
+        "correlacion_btc": np.nan if sin_variacion else retornos["agente"].corr(retornos["btc"]),
+        "beta_btc": covarianza / retornos["btc"].var(),
+    }
+
+
 def exceso_sobre(estrategia: dict[str, float], benchmark: dict[str, float], nombre: str) -> dict[str, float]:
     """Retorno en exceso (alfa) de la estrategia sobre un benchmark, total y anualizado."""
     return {

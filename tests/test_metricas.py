@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from evaluate import comprar_y_mantener, exceso_sobre, indexar, metricas
+from evaluate import comprar_y_mantener, exceso_sobre, indexar, metricas, relacion_con_btc
 
 CAPITAL = 10_000.0
 
@@ -104,6 +104,30 @@ def test_indexar_no_usa_cierres_futuros():
     assert curva.loc["2020-01-02 20:00"] == pytest.approx(9_987.5)
     assert curva.loc["2020-01-02 21:00"] == pytest.approx(10_987.5)
     assert curva.iloc[-1] == pytest.approx(10_973.75)
+
+
+def test_relacion_con_btc_a_mano():
+    """BTC rinde +10%, -10%, +10%; el agente +5%, -10%, +5%.
+
+    Desviaciones de BTC respecto a su media (0.0333): 0.0667, -0.1333, 0.0667; las del agente (media 0):
+    0.05, -0.10, 0.05. Suma de productos = 0.02; suma de cuadrados: 0.02667 (BTC) y 0.015 (agente).
+    Correlacion = 0.02 / raiz(0.02667 * 0.015) = 1. Beta = 0.02 / 0.02667 = 0.75.
+    """
+    indice = pd.date_range("2021-01-01", periods=4, freq="h")
+    precios = pd.DataFrame({"close": [100.0, 110.0, 99.0, 108.9]}, index=indice)
+    curva = pd.Series([1_000.0, 1_050.0, 945.0, 992.25], index=indice)
+    relacion = relacion_con_btc(curva, precios)
+    assert relacion["correlacion_btc"] == pytest.approx(1.0)
+    assert relacion["beta_btc"] == pytest.approx(0.75)
+
+
+def test_relacion_con_btc_de_un_agente_plano():
+    """Si el agente nunca opera, su beta es 0 y su correlacion no esta definida."""
+    indice = pd.date_range("2021-01-01", periods=4, freq="h")
+    precios = pd.DataFrame({"close": [100.0, 110.0, 99.0, 108.9]}, index=indice)
+    relacion = relacion_con_btc(pd.Series(CAPITAL, index=indice), precios)
+    assert relacion["beta_btc"] == 0.0
+    assert np.isnan(relacion["correlacion_btc"])
 
 
 def test_exceso_sobre_benchmark():
