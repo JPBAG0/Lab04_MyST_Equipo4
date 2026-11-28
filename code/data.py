@@ -22,21 +22,70 @@ FOLDS: dict[int, dict[str, tuple[str, str]]] = {
     4: {"train": ("2017-08-17", "2024-12-31"), "val": ("2025-01-01", "2025-12-31"), "test": ("2026-01-01", "2026-04-30")},
 }
 
-VENTANA_LARGA = 168  # una semana de barras horarias; define el calentamiento de las variables
+VENTANA_LARGA = 168  # una semana en horas; define el calentamiento de las variables
 LIMITE_Z = 10.0  # recorte de las variables normalizadas
+UNA_HORA = pd.Timedelta(hours=1)
+
+
+def leer_csv_crudo(ruta: Path = RUTA_DATOS) -> pd.DataFrame:
+    """Lee el CSV de Canvas tal cual y agrega `fecha_exacta` (desde Unix) y `fecha` (piso a la hora).
+
+    El archivo mezcla milisegundos y microsegundos en la columna Unix; los valores de 10**14 o
+    mas son microsegundos y se dividen entre 1,000.
+    """
+    crudo = pd.read_csv(ruta, skiprows=1)
+    unix = crudo["Unix"].astype("int64")
+    crudo["en_microsegundos"] = unix >= 10**14
+    milisegundos = unix.where(~crudo["en_microsegundos"], unix // 1000)
+    crudo["fecha_exacta"] = pd.to_datetime(milisegundos, unit="ms")
+    crudo["fecha"] = crudo["fecha_exacta"].dt.floor("h")
+    return crudo
+
+
+def auditar_datos(crudo: pd.DataFrame) -> dict[str, object]:
+    """Cuantifica los problemas del CSV crudo que la limpieza de `cargar_precios` resuelve o marca."""
+    columnas = ["Open", "High", "Low", "Close", "Volume BTC", "Volume USDT", "tradecount"]
+    repetidas = crudo[crudo["fecha"].duplicated(keep=False)]
+    grupos_distintos = int((repetidas.groupby("fecha")[columnas].nunique() > 1).any(axis=1).sum())
+    unicas = pd.DatetimeIndex(crudo["fecha"].drop_duplicates()).sort_values()
+    calendario = pd.date_range(unicas[0], unicas[-1], freq="h")
+    faltantes = calendario.difference(unicas)
+    saltos = unicas.to_series().diff()
+    huecos = saltos[saltos > UNA_HORA] / UNA_HORA - 1
+    return {
+        "filas_crudas": len(crudo),
+        "marcas_en_microsegundos": int(crudo["en_microsegundos"].sum()),
+        "marcas_fuera_de_la_hora": int((crudo["fecha_exacta"] != crudo["fecha"]).sum()),
+        "filas_repetidas_excedentes": int(crudo["fecha"].duplicated().sum()),
+        "fechas_repetidas_con_valores_distintos": grupos_distintos,
+        "barras_unicas": len(unicas),
+        "horas_en_calendario": len(calendario),
+        "horas_faltantes": len(faltantes),
+        "horas_faltantes_por_ano": pd.Series(faltantes.year).value_counts().sort_index().to_dict(),
+        "faltantes_a_las_00h": int((faltantes.hour == 0).sum()),
+        "huecos": len(huecos),
+        "hueco_mas_largo_horas": int(huecos.max()),
+        "primera_hora_del_hueco_mas_largo": huecos.idxmax() - huecos.max() * UNA_HORA,
+        "barras_volumen_cero": int((crudo.drop_duplicates("fecha")["Volume USDT"] == 0).sum()),
+        "barras_ohlc_incoherentes": int(
+            (
+                (crudo["High"] < crudo[["Open", "Close"]].max(axis=1))
+                | (crudo["Low"] > crudo[["Open", "Close"]].min(axis=1))
+            ).sum()
+        ),
+    }
 
 
 def cargar_precios(ruta: Path = RUTA_DATOS) -> pd.DataFrame:
     """Lee el CSV de Canvas y regresa OHLCV ordenado por fecha ascendente, sin fechas repetidas.
 
-    La fecha sale de la columna Unix (el archivo mezcla milisegundos y microsegundos) y se
-    redondea hacia abajo a la hora. No se rellenan las horas faltantes: la columna `hueco`
-    marca las barras que llegan despues de un salto mayor a una hora.
+    Las fechas repetidas traen valores identicos (lo verifica `auditar_datos`), asi que conservar
+    cualquiera de las copias es equivalente. No se rellenan las horas faltantes: inventar barras
+    permitiria al entorno operar a precios que nunca existieron. La columna `hueco` marca las
+    barras que llegan despues de un salto mayor a una hora.
     """
-    crudo = pd.read_csv(ruta, skiprows=1)
-    unix = crudo["Unix"].astype("int64")
-    milisegundos = unix.where(unix < 10**14, unix // 1000)
-    fecha = pd.to_datetime(milisegundos, unit="ms").dt.floor("h")
+    crudo = leer_csv_crudo(ruta)
+    fecha = crudo["fecha"]
     precios = pd.DataFrame(
         {
             "open": crudo["Open"].to_numpy(float),
@@ -49,31 +98,53 @@ def cargar_precios(ruta: Path = RUTA_DATOS) -> pd.DataFrame:
         index=pd.DatetimeIndex(fecha, name="fecha"),
     )
     precios = precios[~precios.index.duplicated(keep="last")].sort_index()
-    precios["hueco"] = precios.index.to_series().diff() > pd.Timedelta(hours=1)
+    precios["hueco"] = precios.index.to_series().diff() > UNA_HORA
     return precios
+
+
+def cierre_hace(cierre: pd.Series, horas: int) -> pd.Series:
+    """Ultimo cierre conocido `horas` horas antes de cada fila (busqueda hacia atras, causal)."""
+    pasado = cierre.asof(cierre.index - pd.Timedelta(hours=horas))
+    return pd.Series(pasado.to_numpy(), index=cierre.index)
+
+
+def promedio_movil(serie: pd.Series, horas: int) -> pd.Series:
+    """Promedio en las ultimas `horas` horas de calendario; exige al menos la mitad de las observaciones."""
+    return serie.rolling(f"{horas}h", min_periods=horas // 2).mean()
+
+
+def desviacion_movil(serie: pd.Series, horas: int) -> pd.Series:
+    """Desviacion estandar en las ultimas `horas` horas de calendario, con el mismo minimo de datos."""
+    return serie.rolling(f"{horas}h", min_periods=horas // 2).std()
 
 
 def calcular_features(precios: pd.DataFrame) -> pd.DataFrame:
     """Regresa las variables de mercado; la fila t usa solo barras hasta t (ventanas hacia atras).
 
+    Las ventanas se miden en horas de calendario, no en filas: desde abril de 2025 el archivo
+    omite casi a diario la barra de las 00:00, y una ventana de 24 filas abarcaria 25 horas o mas
+    en validacion y prueba pero 24 en entrenamiento. La volatilidad usa solo retornos entre barras
+    consecutivas, para que un salto sobre un hueco no se cuente como un retorno horario.
+
     Conjunto PROVISIONAL: el contenido definitivo se decide con el analisis de autocorrelacion,
     estacionariedad e informacion mutua de los folds de entrenamiento (3.2 y 3.8).
     """
     cierre = precios["close"]
-    ret_1 = np.log(cierre / cierre.shift(1))
+    ret_1 = np.log(cierre / cierre_hace(cierre, 1))
+    contigua = precios.index.to_series().diff() == UNA_HORA
+    ret_horario = ret_1.where(contigua)
+    volumen = precios["volumen_usdt"]
     hora = precios.index.hour
     features = pd.DataFrame(
         {
             "ret_1": ret_1,
-            "ret_4": np.log(cierre / cierre.shift(4)),
-            "ret_24": np.log(cierre / cierre.shift(24)),
-            "vol_24": ret_1.rolling(24).std(),
-            "vol_168": ret_1.rolling(VENTANA_LARGA).std(),
+            "ret_4": np.log(cierre / cierre_hace(cierre, 4)),
+            "ret_24": np.log(cierre / cierre_hace(cierre, 24)),
+            "vol_24": desviacion_movil(ret_horario, 24),
+            "vol_168": desviacion_movil(ret_horario, VENTANA_LARGA),
             "rango": np.log(precios["high"] / precios["low"]),
-            "tendencia_168": np.log(cierre / cierre.rolling(VENTANA_LARGA).mean()),
-            "volumen_rel": np.log(
-                (precios["volumen_usdt"] + 1.0) / (precios["volumen_usdt"].rolling(VENTANA_LARGA).mean() + 1.0)
-            ),
+            "tendencia_168": np.log(cierre / promedio_movil(cierre, VENTANA_LARGA)),
+            "volumen_rel": np.log((volumen + 1.0) / (promedio_movil(volumen, VENTANA_LARGA) + 1.0)),
             "hora_sen": np.sin(2 * np.pi * hora / 24),
             "hora_cos": np.cos(2 * np.pi * hora / 24),
         },
