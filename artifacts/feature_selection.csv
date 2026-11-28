@@ -1,18 +1,18 @@
 variable,familia,en_estado_actual,folds_relevante,mi_sobre_piso_medio,spearman_ret_fut_24_medio,spearman_abs_ret_fut_24_medio,propuesta,motivo
-rango,volatilidad,True,4,7.88799225101915,0.031827628728659546,0.2877523985061097,True,relevante y no redundante
-ret_1,retorno,True,4,5.577369284316286,-0.00537790181262215,-0.005993906620760975,True,relevante y no redundante
-ret_4,retorno,True,4,5.232615676276007,-0.010332978623460975,-0.009863688532158774,True,relevante y no redundante
-parkinson_24,volatilidad,False,4,4.93417836562096,0.024290788843197724,0.29925155331756453,True,relevante y no redundante
-ret_24,retorno,True,4,4.767063205867615,-0.040472133228189974,-0.0162871600556853,True,relevante y no redundante
-vol_24,volatilidad,True,4,4.410209576725146,0.021535291718365476,0.280514864298317,False,redundante con parkinson_24 (|Spearman| 0.97)
-dist_max_168,tendencia,False,4,3.7111249676306164,-0.000507851098723125,-0.165572528139541,True,relevante y no redundante
-tendencia_168,tendencia,True,4,3.708031901021617,0.0083305576324529,-0.026019653951855903,True,relevante y no redundante
-ret_72,retorno,False,4,3.7074789547480123,0.0065203013607579505,-0.02399550501959145,False,redundante con tendencia_168 (|Spearman| 0.87)
-ret_168,retorno,False,4,2.977470887726441,0.019875110403710424,-0.025943758191663124,True,relevante y no redundante
-vol_168,volatilidad,True,4,2.517784288271704,0.018476479604112174,0.32794153154946487,True,relevante y no redundante
-volumen_rel,actividad,True,4,1.9923790331687643,0.018137564449321852,0.07384334949689557,True,relevante y no redundante
-operaciones_rel,actividad,False,4,1.8395702258474198,0.013297789803098875,0.06408864926482682,False,redundante con volumen_rel (|Spearman| 0.91)
-ratio_vol,volatilidad,False,4,1.6969152553700695,0.017264023510481098,0.014667382056055923,True,relevante y no redundante
-rsi_14,tendencia,False,4,1.1058270522814524,-0.016658253188426925,-0.009148548679583524,True,relevante y no redundante
-hora_cos,calendario,True,1,0.38917746321490543,-1.543514314037499e-05,0.0073676178797141,False,no supera el piso de MI en 3 fold(s)
-hora_sen,calendario,True,0,0.20169855081562915,0.00201671640473595,0.00446529356397295,False,no supera el piso de MI en 4 fold(s)
+rango,volatilidad,True,4,7.88799225101915,0.031827628728659574,0.2877523985061097,True,relevante y no redundante
+ret_1,retorno,True,4,5.577369284316286,-0.00537790181262221,-0.005993906620761005,True,relevante y no redundante
+ret_4,retorno,True,4,5.232615676276007,-0.010332978623461024,-0.00986368853215884,True,relevante y no redundante
+parkinson_24,volatilidad,True,4,4.93417836562096,0.024290788843197787,0.2992515533175646,True,relevante y no redundante
+ret_24,retorno,True,4,4.767063205867615,-0.04047213322819005,-0.016287160055685354,True,relevante y no redundante
+vol_24,volatilidad,False,4,4.410209576725146,0.02153529171836553,0.280514864298317,False,redundante con parkinson_24 (|Spearman| 0.97)
+dist_max_168,tendencia,True,4,3.7111249676306164,-0.0005078510987230971,-0.16557252813954101,True,relevante y no redundante
+tendencia_168,tendencia,True,4,3.708031901021617,0.008330557632452945,-0.026019653951855955,True,relevante y no redundante
+ret_72,retorno,False,4,3.7074789547480127,0.006520301360757983,-0.023995505019591478,False,redundante con tendencia_168 (|Spearman| 0.87)
+ret_168,retorno,True,4,2.977470887726441,0.019875110403710462,-0.02594375819166317,True,relevante y no redundante
+vol_168,volatilidad,True,4,2.517784288271704,0.01847647960411223,0.3279415315494649,True,relevante y no redundante
+volumen_rel,actividad,True,4,1.9923790331687643,0.018137564449321894,0.07384334949689564,True,relevante y no redundante
+operaciones_rel,actividad,False,4,1.83957022584742,0.013297789803098918,0.0640886492648269,False,redundante con volumen_rel (|Spearman| 0.91)
+ratio_vol,volatilidad,True,4,1.6969152553700695,0.01726402351048115,0.014667382056055944,True,relevante y no redundante
+rsi_14,tendencia,True,4,1.1058270522814524,-0.016658253188426966,-0.009148548679583555,True,relevante y no redundante
+hora_cos,calendario,False,1,0.38917746321490543,-1.543514314036312e-05,0.007367617879714149,False,no supera el piso de MI en 3 fold(s)
+hora_sen,calendario,False,0,0.20169855081562915,0.002016716404736017,0.004465293563973011,False,no supera el piso de MI en 4 fold(s)

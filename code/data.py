@@ -138,10 +138,15 @@ FAMILIAS: dict[str, list[str]] = {
     "actividad": ["volumen_rel", "operaciones_rel"],
     "calendario": ["hora_sen", "hora_cos"],
 }
-# Contenido del estado de informacion. PROVISIONAL: se decide con feature_analysis_fold_k.csv.
+# Contenido del estado de informacion: las variables aceptadas por la regla de
+# analisis_variables.proponer_estado (artifacts/feature_selection.csv), en el orden de FAMILIAS.
+# Fuera: hora_sen y hora_cos (MI bajo el piso), vol_24 (|Spearman| 0.97 con parkinson_24),
+# ret_72 (0.87 con tendencia_168) y operaciones_rel (0.91 con volumen_rel).
 VARIABLES_ESTADO = [
-    "ret_1", "ret_4", "ret_24", "vol_24", "vol_168", "rango",
-    "tendencia_168", "volumen_rel", "hora_sen", "hora_cos",
+    "ret_1", "ret_4", "ret_24", "ret_168",
+    "vol_168", "rango", "parkinson_24", "ratio_vol",
+    "tendencia_168", "dist_max_168", "rsi_14",
+    "volumen_rel",
 ]
 
 

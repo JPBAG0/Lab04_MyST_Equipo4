@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from data import calcular_features, calcular_variables
+from data import calcular_variables
 
 SEED = 42
 
@@ -26,7 +26,7 @@ def test_variables_causales_con_huecos(precios_con_huecos):
 
 def test_ret_24_usa_horas_de_calendario(precios_con_huecos):
     """ret_24 compara contra el ultimo cierre conocido 24 horas antes, no contra 24 filas antes."""
-    features = calcular_features(precios_con_huecos)
+    features = calcular_variables(precios_con_huecos)
     cierre = precios_con_huecos["close"]
     fecha = pd.Timestamp("2020-01-10 05:00")
     esperado = np.log(cierre[fecha] / cierre[pd.Timestamp("2020-01-09 05:00")])
@@ -44,7 +44,7 @@ def test_volatilidad_ignora_el_salto_sobre_un_hueco(precios_con_huecos):
     A las 18:00 hay 11 retornos validos (08:00 a 18:00): no alcanza el minimo y la variable es NaN.
     A las 20:00 hay 13 (08:00 a 20:00): la variable es su desviacion estandar.
     """
-    features = calcular_features(precios_con_huecos)
+    features = calcular_variables(precios_con_huecos)
     cierre = precios_con_huecos["close"]
     assert np.isnan(features.loc[pd.Timestamp("2020-02-03 18:00"), "vol_24"])
     tramo = cierre.loc["2020-02-03 07:00":"2020-02-03 20:00"]
