@@ -17,13 +17,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.patches import Patch
 from sklearn.feature_selection import mutual_info_regression
 from statsmodels.tsa.stattools import acf
 
 from data import FAMILIAS, FOLDS, SEED, VARIABLES_ESTADO, calcular_variables
-from eda import adf_y_kpss
+from eda import AZUL, ESTILO, NARANJA, TINTA_2, adf_y_kpss
 
 HORIZONTES_OBJETIVO = (1, 24)  # 1 h y el horizonte de la operacion en el entorno
 DESPLAZAMIENTOS = 50
@@ -31,6 +33,10 @@ DESPLAZAMIENTO_MINIMO = 24 * 30
 VECINOS_MI = 3
 REZAGOS_ACF = (1, 24, 168)
 UMBRAL_REDUNDANCIA = 0.85  # |Spearman| a partir del cual dos variables se consideran la misma informacion
+# El estado se elige con el entrenamiento del fold 1 (2017-08 a 2021-12), que esta contenido en el de
+# todos los folds: la seleccion no usa datos de validacion o prueba de ninguno. Usar los cuatro folds
+# filtraria 2022 y 2023 (validacion y prueba del fold 1) a traves del entrenamiento del fold 4.
+FOLD_SELECCION = 1
 
 
 def retorno_futuro(precios: pd.DataFrame, horas: int) -> pd.Series:
@@ -131,17 +137,17 @@ def analizar_fold(variables: pd.DataFrame, precios: pd.DataFrame, fold: int) -> 
     return tabla.rename_axis("variable").reset_index()
 
 
-def correlacion_maxima_entre_folds(variables: pd.DataFrame) -> pd.DataFrame:
-    """|Spearman| entre cada par de variables, el maximo sobre los entrenamientos de los cuatro folds."""
+def correlacion_maxima_entre_folds(variables: pd.DataFrame, folds: list[int]) -> pd.DataFrame:
+    """|Spearman| entre cada par de variables, el maximo sobre los entrenamientos de los folds dados."""
     matrices = [
-        variables.loc[fechas["train"][0] : fechas["train"][1]].dropna().corr(method="spearman").abs()
-        for fechas in FOLDS.values()
+        variables.loc[FOLDS[fold]["train"][0] : FOLDS[fold]["train"][1]].dropna().corr(method="spearman").abs()
+        for fold in folds
     ]
     return pd.concat(matrices).groupby(level=0).max().loc[variables.columns, variables.columns]
 
 
 def proponer_estado(tablas: dict[int, pd.DataFrame], variables: pd.DataFrame) -> pd.DataFrame:
-    """Regla de seleccion reproducible: relevancia en los cuatro folds y luego redundancia codiciosa.
+    """Regla de seleccion reproducible sobre los folds de `tablas`: relevancia y luego redundancia codiciosa.
 
     1. Relevante: en cada fold, la MI supera su piso del 95% en al menos uno de los objetivos.
     2. En orden de MI media sobre el piso (promedio en folds y objetivos), se acepta una variable
@@ -159,7 +165,7 @@ def proponer_estado(tablas: dict[int, pd.DataFrame], variables: pd.DataFrame) ->
             "spearman_abs_ret_fut_24_medio": largo.groupby("variable")["spearman_abs_ret_fut_24"].mean(),
         }
     ).sort_values("mi_sobre_piso_medio", ascending=False)
-    correlacion = correlacion_maxima_entre_folds(variables)
+    correlacion = correlacion_maxima_entre_folds(variables, list(tablas))
     aceptadas: list[str] = []
     motivos = {}
     for variable, fila in resumen.iterrows():
@@ -180,12 +186,49 @@ def proponer_estado(tablas: dict[int, pd.DataFrame], variables: pd.DataFrame) ->
     return resumen.rename_axis("variable").reset_index()
 
 
+def seleccion_por_fold(tablas: dict[int, pd.DataFrame], variables: pd.DataFrame) -> pd.DataFrame:
+    """Aplica la regla con el entrenamiento de un solo fold a la vez, para medir su estabilidad."""
+    elegidas = {
+        f"fold_{fold}": proponer_estado({fold: tabla}, variables).set_index("variable")["propuesta"]
+        for fold, tabla in tablas.items()
+    }
+    tabla = pd.DataFrame(elegidas)
+    tabla["igual_en_todos"] = tabla.nunique(axis=1) == 1
+    return tabla.rename_axis("variable").reset_index()
+
+
+def graficar_seleccion(resumen: pd.DataFrame, ruta: Path) -> None:
+    """Barras de MI media sobre el piso por variable; las descartadas llevan su motivo escrito."""
+    orden = resumen.sort_values("mi_sobre_piso_medio")
+    colores = [AZUL if propuesta else TINTA_2 for propuesta in orden["propuesta"]]
+    with plt.rc_context(ESTILO):
+        figura, eje = plt.subplots(figsize=(10, 6.5))
+        eje.barh(orden["variable"], orden["mi_sobre_piso_medio"], color=colores, height=0.7)
+        eje.axvline(1.0, color=NARANJA, linewidth=2, label="piso: percentil 95 bajo desplazamientos circulares")
+        for posicion, fila in enumerate(orden.itertuples()):
+            if not fila.propuesta:
+                eje.annotate(fila.motivo, (max(fila.mi_sobre_piso_medio, 1.0), posicion), xytext=(4, 0),
+                             textcoords="offset points", va="center", fontsize=8, color=TINTA_2)
+        eje.set_title(f"Seleccion del estado: informacion mutua con el retorno futuro (train del fold {FOLD_SELECCION})")
+        eje.set_xlabel("MI / piso (promedio sobre los tres objetivos; 1 = piso)")
+        eje.set_ylabel("Variable")
+        eje.legend(handles=[Patch(color=AZUL, label="en el estado"), Patch(color=TINTA_2, label="descartada"),
+                            eje.lines[0]], loc="lower right")
+        eje.grid(axis="y", visible=False)
+        figura.tight_layout()
+        figura.savefig(ruta, dpi=150)
+        plt.close(figura)
+
+
 def generar_analisis_variables(precios: pd.DataFrame, carpeta: Path) -> dict[int, pd.DataFrame]:
-    """Escribe feature_analysis_fold_k.csv para los cuatro folds y la propuesta de estado; regresa las tablas."""
+    """Escribe feature_analysis_fold_k.csv, la propuesta de estado y su figura; regresa las tablas por fold."""
     variables = calcular_variables(precios)
     tablas = {}
     for fold in FOLDS:
         tablas[fold] = analizar_fold(variables, precios, fold)
         tablas[fold].to_csv(carpeta / f"feature_analysis_fold_{fold}.csv", index=False)
-    proponer_estado(tablas, variables).to_csv(carpeta / "feature_selection.csv", index=False)
+    resumen = proponer_estado({FOLD_SELECCION: tablas[FOLD_SELECCION]}, variables)
+    resumen.to_csv(carpeta / "feature_selection.csv", index=False)
+    seleccion_por_fold(tablas, variables).to_csv(carpeta / "feature_selection_por_fold.csv", index=False)
+    graficar_seleccion(resumen, carpeta / "feature_selection.png")
     return tablas

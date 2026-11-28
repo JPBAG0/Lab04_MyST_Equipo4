@@ -47,11 +47,14 @@ def auditar_datos(crudo: pd.DataFrame) -> dict[str, object]:
     columnas = ["Open", "High", "Low", "Close", "Volume BTC", "Volume USDT", "tradecount"]
     repetidas = crudo[crudo["fecha"].duplicated(keep=False)]
     grupos_distintos = int((repetidas.groupby("fecha")[columnas].nunique() > 1).any(axis=1).sum())
-    unicas = pd.DatetimeIndex(crudo["fecha"].drop_duplicates()).sort_values()
+    barras = crudo.drop_duplicates("fecha").set_index("fecha").sort_index()
+    unicas = barras.index
     calendario = pd.date_range(unicas[0], unicas[-1], freq="h")
     faltantes = calendario.difference(unicas)
     saltos = unicas.to_series().diff()
     huecos = saltos[saltos > UNA_HORA] / UNA_HORA - 1
+    # Distancia entre la apertura de t y el cierre de t-1 en barras consecutivas: sostiene llenar en la apertura.
+    salto_apertura = (barras["Open"] / barras["Close"].shift(1) - 1.0).abs()[saltos == UNA_HORA]
     return {
         "filas_crudas": len(crudo),
         "marcas_en_microsegundos": int(crudo["en_microsegundos"].sum()),
@@ -66,7 +69,9 @@ def auditar_datos(crudo: pd.DataFrame) -> dict[str, object]:
         "huecos": len(huecos),
         "hueco_mas_largo_horas": int(huecos.max()),
         "primera_hora_del_hueco_mas_largo": huecos.idxmax() - huecos.max() * UNA_HORA,
-        "barras_volumen_cero": int((crudo.drop_duplicates("fecha")["Volume USDT"] == 0).sum()),
+        "barras_volumen_cero": int((barras["Volume USDT"] == 0).sum()),
+        "salto_apertura_vs_cierre_previo_mediana": float(salto_apertura.median()),
+        "salto_apertura_vs_cierre_previo_p99": float(salto_apertura.quantile(0.99)),
         "barras_ohlc_incoherentes": int(
             (
                 (crudo["High"] < crudo[["Open", "Close"]].max(axis=1))
@@ -139,13 +144,13 @@ FAMILIAS: dict[str, list[str]] = {
     "calendario": ["hora_sen", "hora_cos"],
 }
 # Contenido del estado de informacion: las variables aceptadas por la regla de
-# analisis_variables.proponer_estado (artifacts/feature_selection.csv), en el orden de FAMILIAS.
-# Fuera: hora_sen y hora_cos (MI bajo el piso), vol_24 (|Spearman| 0.97 con parkinson_24),
-# ret_72 (0.87 con tendencia_168) y operaciones_rel (0.91 con volumen_rel).
+# analisis_variables.proponer_estado con el train del fold 1 (artifacts/feature_selection.csv),
+# en el orden de FAMILIAS. Fuera: hora_sen y hora_cos (MI bajo el piso), vol_24 (|Spearman| 0.97
+# con parkinson_24), tendencia_168 (0.87 con ret_72) y operaciones_rel (0.90 con volumen_rel).
 VARIABLES_ESTADO = [
-    "ret_1", "ret_4", "ret_24", "ret_168",
+    "ret_1", "ret_4", "ret_24", "ret_72", "ret_168",
     "vol_168", "rango", "parkinson_24", "ratio_vol",
-    "tendencia_168", "dist_max_168", "rsi_14",
+    "dist_max_168", "rsi_14",
     "volumen_rel",
 ]
 
