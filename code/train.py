@@ -39,13 +39,14 @@ def entrenar(
     parametros: ParametrosEnv,
     carpeta: Path,
     hiper: dict | None = None,
+    largo_episodio: int = LARGO_EPISODIO,
 ) -> BaseAlgorithm:
     """Entrena un modelo sobre el tramo de entrenamiento del fold y guarda monitor, modelo y metadatos."""
     hiper = hiper or {}
     nombre = f"{algoritmo}_fold{datos.fold}_semilla{semilla}"
     tramo = datos.tramos["train"]
     env = Monitor(
-        TradingEnv(tramo.precios, tramo.observaciones.to_numpy(), replace(parametros, largo_episodio=LARGO_EPISODIO)),
+        TradingEnv(tramo.precios, tramo.observaciones.to_numpy(), replace(parametros, largo_episodio=largo_episodio)),
         filename=str(carpeta / nombre),
     )
     modelo = ALGORITMOS[algoritmo]("MlpPolicy", env, seed=semilla, verbose=0, **hiper)
@@ -58,7 +59,7 @@ def entrenar(
         "pasos": pasos,
         "hiperparametros": hiper,
         "parametros_env": asdict(parametros),
-        "largo_episodio": LARGO_EPISODIO,
+        "largo_episodio": largo_episodio,
         "versiones": versiones(),
     }
     (carpeta / f"{nombre}.json").write_text(json.dumps(metadatos, indent=2), encoding="utf-8")
