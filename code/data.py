@@ -233,9 +233,17 @@ class DatosFold:
     tramos: dict[str, Tramo]
 
 
-def preparar_fold(precios: pd.DataFrame, fold: int) -> DatosFold:
+CON_CREENCIA = False  # agrega creencia_vol y creencia_incertidumbre (code/creencia.py) al estado
+
+
+def preparar_fold(precios: pd.DataFrame, fold: int, con_creencia: bool = CON_CREENCIA) -> DatosFold:
     """Arma train, val y test del fold con variables normalizadas por el entrenamiento de ese fold."""
-    features = calcular_features(precios).dropna()
+    features = calcular_features(precios)
+    if con_creencia:
+        from creencia import calcular_creencia  # importacion local: creencia.py usa funciones de este modulo
+
+        features = features.join(calcular_creencia(precios))
+    features = features.dropna()
     fechas = FOLDS[fold]
     inicio, fin = fechas["train"]
     normalizador = Normalizador.ajustar(features.loc[inicio:fin])
