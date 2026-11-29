@@ -55,7 +55,7 @@ La primera es la volatilidad esperada y la segunda su incertidumbre relativa. Co
 
 - Elección de δ. La predictiva del siguiente retorno es t de Student con 2α grados de libertad, y δ se eligió maximizando su log-verosimilitud en el train del fold 1 (`elegir_delta`). La verosimilitud crece al acortar la memoria: 3.494 nats por barra con δ = 0.99, 3.553 con 0.97, 3.607 con 0.90 y 3.618 con 0.85 (mismo orden en el train del fold 4). Con δ menor a 0.75 el estado estable α = 1/(2(1-δ)) queda por debajo de 2 y la varianza a posteriori deja de existir. Tomamos δ = 0.90 (vida media de 6.6 horas, α estable de 5): está a 0.011 nats del mejor valor probado y deja la incertidumbre bien definida. La alternativa rechazada es δ = 0.99, la memoria de una semana parecida a vol_168, que pierde 0.113 nats por barra.
 - Qué aporta. El nivel σ̂ casi repite lo que ya está en I: su Spearman con parkinson_24 es 0.94 y con vol_168 es 0.78 en el train del fold 1. Lo nuevo es la incertidumbre, que tiene Spearman de 0.03 con σ̂ y de 0.06 o menos con las variables de volatilidad de I. En el entrenamiento α casi no se mueve (media de 4.98 a 5.00 por año), pero en 2025 y 2026 baja a una media de 4.70 y 4.55 con mínimos de 2.0, porque el archivo omite barras. Con el normalizador del fold 1, la incertidumbre promedia 2.5 desviaciones en 2025 y 3.8 en 2026 (entre -0.10 y 0.03 de 2017 a 2024), y queda recortada en ±10 en 3.1% y 4.4% de las barras. Es la única variable del estado que le avisa al agente que sus datos se degradaron, y al mismo tiempo es una variable que nunca vio variar en el entrenamiento.
-- Decisión. Si la creencia entra a la observación se decide en validación (variante `con_creencia` frente a `base`, sección de contribución y parámetros). Con o sin ella en la observación, B forma parte de la formulación: es la cantidad que define la escala de los parámetros de la posición (sección de parámetros).
+- Decisión en validación. Con la contribución terminal, agregar la creencia a la observación cambia el retorno medio de -62.2% a -57.9%, pero la dispersión entre folds sube de 4.8 a 17.5 puntos (2022 empeora de -66.3% a -81.0%). Con la contribución elegida (λ = 2) empeora de -31.9% a -34.0%. Ninguna diferencia supera la desviación entre semillas (0.12 a 0.27). Por eso la creencia no entra a la observación del agente (`CON_CREENCIA = False` en `data.py`). La política es una función de una parte del estado, como permite el marco de Powell: B se sigue calculando y es la cantidad con la que se dimensionan el stop y el take-profit (sección de parámetros). Se rechaza la alternativa de incluirla también porque su incertidumbre está fuera del rango del entrenamiento justo en los años de prueba 2025 y 2026.
 
 ## 3. Variables de decisión
 
@@ -104,11 +104,11 @@ Episodio de entrenamiento: una ventana de 30 días (720 barras) con inicio aleat
 
 ## 6. Función de contribución
 
-Contribución terminal, pagada al cierre de cada operación (`crecimiento_log` en `reward.py`):
+La contribución se paga al cierre de cada operación y usa la trayectoria de la posición (`crecimiento_log_drawdown` en `reward.py`, con λ = 2 elegido en validación):
 
-$$C(S_{\tau_n}, x_{\tau_n}, W) = \log\frac{V_{\tau_{n+1}}}{V_{\tau_n}}$$
+$$C(S_{\tau_n}, x_{\tau_n}, W) = \log\frac{V_{\tau_{n+1}}}{V_{\tau_n}} - \lambda\,\max\big(0,\ DD^{peor}_n - DD_{\tau_n}\big)$$
 
-Los costos de 0.125% por lado ya están dentro de V. Esperar paga 0. La comparación con la alternativa por paso con penalización por drawdown y los modos de falla están en la sección de contribución.
+donde DD es el drawdown de la cuenta frente a su pico y DD^peor es el peor drawdown valuado a mercado durante la operación. Los costos de 0.125% por lado ya están dentro de V. Esperar paga 0. La comparación con la contribución terminal pura (λ = 0) y los modos de falla están en la sección de contribución.
 
 ## 7. Función objetivo
 
