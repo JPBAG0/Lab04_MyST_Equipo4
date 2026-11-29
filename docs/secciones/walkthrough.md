@@ -14,6 +14,7 @@ Este documento explica cómo está organizado el código, qué hace cada módulo
 | `python code/experimentos.py` | Experimentos de diseño del entorno: estadísticas de la posición con train y variantes entrenadas y evaluadas en validación |
 | `python -m pytest -q tests` | Pruebas: las cuatro obligatorias más las de variables, métricas, EDA, contribución y creencia |
 | `python docs/construir_pdf.py` | Arma `docs/reporte.pdf` y `docs/walkthrough.pdf` desde `docs/secciones/*.md` |
+| `python docs/figuras_presentacion.py` y `python docs/construir_presentacion.py` | Figuras de la presentación (`docs/figuras/`) y `docs/presentacion.pdf`, impreso con Edge o Chrome |
 
 Las semillas se fijan en `data.SEED = 42`; las corridas usan 42, 43 y 44. Las versiones de Stable-Baselines3, Gymnasium y PyTorch están fijadas en `requirements.txt` y se guardan en el `.json` de metadatos de cada modelo (`train.versiones`).
 
@@ -29,7 +30,8 @@ Las semillas se fijan en `data.SEED = 42`; las corridas usan 42, 43 y 44. Las ve
 | `code/reward.py` | Contabilidad de una operación y funciones de contribución |
 | `code/train.py` | Entrenamiento con SB3 por fold y semilla, con metadatos |
 | `code/evaluate.py` | Recorrido de políticas, líneas base, curva de capital, métricas y benchmarks |
-| `code/experimentos.py` | Comparación de decisiones de diseño (contribución, creencia, cortos, episodio, horizonte) |
+| `code/experimentos.py` | Comparación de decisiones de diseño (contribución, creencia, cortos, episodio, horizonte) y ablación por familia de variables |
+| `code/analisis_prueba.py` | Análisis de la prueba con los agentes congelados: sensibilidad, peores operaciones con su estado y periodo de mayor drawdown |
 | `code/plots.py` | Figuras de entrenamiento y de capital |
 | `main.py` | Punto de entrada único |
 
@@ -82,6 +84,15 @@ Decisiones no evidentes:
 
 - `operar_en_cada_barra` es una versión vectorizada de `_simular_operacion` (abre en cada barra y aplica las mismas reglas de llenado). Sirve para recorrer la rejilla de horizonte, stop y take-profit sobre todo el train en segundos. Se verificó contra el entorno en 214 operaciones largas y 214 cortas de 2019, sin ninguna diferencia en razón de salida ni en P&L neto.
 - `VARIANTES` cambia una sola decisión respecto de la base; `correr_variante` entrena y evalúa una variante en un fold y una semilla, y `comparar_en_validacion` las reparte en procesos paralelos. Nada de esto toca la prueba.
+
+## 8b. Selección, prueba y análisis de la prueba (`main.py` y `analisis_prueba.py`)
+
+- `correr_fold` entrena DQN y PPO con las tres semillas, evalúa todo en validación y elige para la prueba la semilla de DQN con mayor retorno total en validación. PPO se evalúa igual pero no compite en la selección.
+- `evaluar_tramo` usa `fraccion_ruina = 0` y agrega a cada política su correlación y beta con BTC y su alfa sobre comprar y mantener, que tiene su propia bitácora con la misma contabilidad.
+- `validation_results_fold_k.csv` junta la corrida final (`origen = corrida_final`) con la búsqueda de diseño de ese fold (`origen = busqueda_de_diseno`, de `variantes_validacion.csv`).
+- `agregar_entre_folds` escribe en `metrics_summary.csv` las filas por fold, la política `agente_elegido` (que puede ser otra semilla en cada fold) y la media y la desviación estándar entre folds.
+- `analizar_prueba` recarga los modelos guardados y vuelve a recorrer la prueba sin elegir nada: con el supuesto contrario en la barra ambigua (`stop_primero = False`), con datos atrasados una barra (`con_retraso`: en t ve las variables de t−1 y sigue llenando en la apertura de t+1), las tres peores operaciones con el estado en la barra de la decisión (`estado_a_la_entrada`) y el periodo de mayor drawdown con su figura.
+- La ablación (`quitar_familia` en `experimentos.py`) quita de las observaciones ya normalizadas las columnas de una familia; el normalizador no cambia.
 
 ## 9. Pruebas
 
