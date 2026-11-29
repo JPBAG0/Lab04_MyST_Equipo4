@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from data import FOLDS, SEED, cargar_precios, preparar_fold
+from data import FAMILIAS, FOLDS, SEED, DatosFold, Tramo, cargar_precios, preparar_fold
 from env import ParametrosEnv, TradingEnv
 from evaluate import evaluar
 from reward import COSTO_POR_LADO
@@ -48,6 +48,9 @@ VARIANTES: dict[str, dict] = {
     "drawdown_8": {"contribucion": "crecimiento_log_drawdown", "peso_drawdown": 8.0},
     "drawdown_2_creencia": {"contribucion": "crecimiento_log_drawdown", "peso_drawdown": 2.0, "con_creencia": True},
     "drawdown_2_horizonte_72": {"contribucion": "crecimiento_log_drawdown", "peso_drawdown": 2.0, "horizonte": 72},
+    # Ablacion (pregunta 7): el diseno elegido (drawdown_2) sin una familia de variables del estado a la vez.
+    **{f"sin_{familia}": {"contribucion": "crecimiento_log_drawdown", "peso_drawdown": 2.0, "quitar_familia": familia}
+       for familia in ("retorno", "volatilidad", "tendencia", "actividad")},
 }
 
 # Rejilla de un factor a la vez alrededor de la base (24 h, 2%, 4%).
@@ -147,15 +150,25 @@ def diagnostico(bitacora: pd.DataFrame, precios: pd.DataFrame, capital: float) -
     }
 
 
+def quitar_familia(datos: DatosFold, familia: str | None) -> DatosFold:
+    """Quita de las observaciones de los tres tramos las variables de una familia (ablacion)."""
+    if familia is None:
+        return datos
+    tramos = {nombre: Tramo(t.precios, t.observaciones.drop(columns=FAMILIAS[familia], errors="ignore"))
+              for nombre, t in datos.tramos.items()}
+    return DatosFold(fold=datos.fold, normalizador=datos.normalizador, tramos=tramos)
+
+
 def correr_variante(trabajo: tuple[str, int, int, int]) -> dict:
     """Entrena y evalua en validacion una variante en un fold y una semilla."""
     variante, fold, semilla, pasos = trabajo
     cambios = dict(VARIANTES[variante])
     con_creencia = cambios.pop("con_creencia", False)
     largo = cambios.pop("largo_episodio", LARGO_EPISODIO)
+    familia = cambios.pop("quitar_familia", None)
     parametros = replace(BASE, **cambios)
     precios = cargar_precios()
-    datos = preparar_fold(precios, fold, con_creencia=con_creencia)
+    datos = quitar_familia(preparar_fold(precios, fold, con_creencia=con_creencia), familia)
     carpeta = ARTEFACTOS / "modelos" / "experimentos" / variante
     carpeta.mkdir(parents=True, exist_ok=True)
     modelo = entrenar(datos, semilla, "DQN", pasos, parametros, carpeta, largo_episodio=largo)
@@ -175,8 +188,9 @@ def descomponer_variante(trabajo: tuple[str, int, int]) -> dict:
     cambios = dict(VARIANTES[variante])
     con_creencia = cambios.pop("con_creencia", False)
     cambios.pop("largo_episodio", None)
+    familia = cambios.pop("quitar_familia", None)
     parametros = replace(BASE, **cambios, fraccion_ruina=0.0)
-    val = preparar_fold(cargar_precios(), fold, con_creencia=con_creencia).tramos["val"]
+    val = quitar_familia(preparar_fold(cargar_precios(), fold, con_creencia=con_creencia), familia).tramos["val"]
     modelo = DQN.load(ARTEFACTOS / "modelos" / "experimentos" / variante / f"DQN_fold{fold}_semilla{semilla}")
     env = TradingEnv(val.precios, val.observaciones.to_numpy(), parametros)
     _, bitacora, _ = evaluar(env, politica_de(modelo), val.precios, SEED)
