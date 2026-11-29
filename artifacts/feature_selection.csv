@@ -15,4 +15,4 @@ rsi_14,tendencia,True,1,1.1278019287921952,-0.014657466350953139,-0.016684658251
 ratio_vol,volatilidad,True,1,1.121124118883529,0.01377256530446271,-0.0075225539247834716,True,relevante y no redundante
 operaciones_rel,actividad,False,1,1.065418141809933,0.015507714021651261,0.04009100511082815,False,redundante con volumen_rel (|Spearman| 0.90)
 hora_cos,calendario,False,0,0.367087778308737,-0.0006800039364806367,0.0074165093426967164,False,no supera el piso de MI en 1 fold(s)
-hora_sen,calendario,False,0,0.21096861858447447,0.0032274991571392382,0.0031019505789086793,False,no supera el piso de MI en 1 fold(s)
+hora_sen,calendario,False,0,0.21096861858447447,0.0032570541374683675,0.003226140688002717,False,no supera el piso de MI en 1 fold(s)
