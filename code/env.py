@@ -39,7 +39,7 @@ class ParametrosEnv:
     stop_primero: bool = True  # resolucion de la ambiguedad intrabarra
     permite_cortos: bool = True
     fraccion_ruina: float = 0.5  # el episodio termina si el capital cae a esta fraccion
-    contribucion: str = "crecimiento_log"
+    contribucion: str = "crecimiento_log_drawdown"  # elegida en validacion frente a "crecimiento_log"
     peso_drawdown: float = LAMBDA_DRAWDOWN  # solo lo usa la contribucion crecimiento_log_drawdown
 
 

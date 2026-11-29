@@ -23,7 +23,8 @@ def test_drawdown_de_la_operacion_de_referencia():
     """
     precios = _precios([100.0, 100.0, 100.5, 104.0, 104.0], [100.5, 101.0, 104.5, 104.5, 104.5],
                        [99.5, 99.5, 100.0, 103.5, 103.5], [100.0, 100.5, 104.0, 104.0, 104.0])
-    parametros = ParametrosEnv(horizonte=3, stop=0.02, take=0.04, contribucion="crecimiento_log_drawdown")
+    parametros = ParametrosEnv(horizonte=3, stop=0.02, take=0.04, contribucion="crecimiento_log_drawdown",
+                               peso_drawdown=1.0)
     env = TradingEnv(precios, np.zeros((5, 2)), parametros)
     env.reset(seed=SEED)
     _, recompensa, _, _, info = env.step(LARGO)

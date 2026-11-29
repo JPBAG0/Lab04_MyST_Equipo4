@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 COSTO_POR_LADO = 0.00125
-LAMBDA_DRAWDOWN = 1.0  # peso de la penalizacion por drawdown; criterio en docs/secciones/contribucion.md
+LAMBDA_DRAWDOWN = 2.0  # elegido en validacion (artifacts/variantes_resumen.csv); criterio en docs/secciones/contribucion.md
 
 
 @dataclass(frozen=True)
