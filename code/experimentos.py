@@ -30,7 +30,7 @@ from train import LARGO_EPISODIO, entrenar, politica_de
 ARTEFACTOS = Path(__file__).resolve().parents[1] / "artifacts"
 SEMILLAS = [SEED, SEED + 1, SEED + 2]
 PASOS = 50_000
-BASE = ParametrosEnv()
+BASE = ParametrosEnv(contribucion="crecimiento_log")  # las variantes de la primera ronda parten de la terminal pura
 
 # Cada variante cambia una sola decision respecto de la base.
 VARIANTES: dict[str, dict] = {
@@ -167,6 +167,29 @@ def correr_variante(trabajo: tuple[str, int, int, int]) -> dict:
             **diagnostico(bitacora, val.precios, parametros.capital_inicial)}
 
 
+def descomponer_variante(trabajo: tuple[str, int, int]) -> dict:
+    """Recarga un modelo ya entrenado y separa su resultado en validacion en P&L bruto y costos por operacion."""
+    from stable_baselines3 import DQN
+
+    variante, fold, semilla = trabajo
+    cambios = dict(VARIANTES[variante])
+    con_creencia = cambios.pop("con_creencia", False)
+    cambios.pop("largo_episodio", None)
+    parametros = replace(BASE, **cambios, fraccion_ruina=0.0)
+    val = preparar_fold(cargar_precios(), fold, con_creencia=con_creencia).tramos["val"]
+    modelo = DQN.load(ARTEFACTOS / "modelos" / "experimentos" / variante / f"DQN_fold{fold}_semilla{semilla}")
+    env = TradingEnv(val.precios, val.observaciones.to_numpy(), parametros)
+    _, bitacora, _ = evaluar(env, politica_de(modelo), val.precios, SEED)
+    if bitacora.empty:
+        return {"variante": variante, "fold": fold, "semilla": semilla, "operaciones": 0}
+    return {"variante": variante, "fold": fold, "semilla": semilla, "operaciones": len(bitacora),
+            "bruto_medio": (bitacora["pnl_bruto"] / bitacora["nocional"]).mean(),
+            "costo_medio": (bitacora["costos"] / bitacora["nocional"]).mean(),
+            "neto_medio": (bitacora["pnl_neto"] / bitacora["nocional"]).mean(),
+            "bruto_total": (bitacora["pnl_bruto"] / bitacora["nocional"]).sum(),
+            "costo_total": (bitacora["costos"] / bitacora["nocional"]).sum()}
+
+
 def comparar_en_validacion(pasos: int, folds: list[int], semillas: list[int], variantes: list[str]) -> pd.DataFrame:
     """Corre todas las combinaciones en paralelo y regresa una fila por variante, fold y semilla."""
     trabajos = [(v, f, s, pasos) for v in variantes for f in folds for s in semillas]
@@ -192,8 +215,16 @@ def main() -> None:
     argumentos.add_argument("--rapido", action="store_true")
     argumentos.add_argument("--solo-parametros", action="store_true")
     argumentos.add_argument("--variantes", nargs="*", help="corre solo estas variantes y las agrega a la tabla")
+    argumentos.add_argument("--descomponer", action="store_true", help="P&L bruto contra costos de los modelos ya entrenados")
     opciones = argumentos.parse_args()
     ARTEFACTOS.mkdir(exist_ok=True)
+    if opciones.descomponer:
+        trabajos = [(v, f, s) for v in VARIANTES for f in FOLDS for s in SEMILLAS]
+        with Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
+            tabla = pd.DataFrame(pool.map(descomponer_variante, trabajos))
+        tabla.to_csv(ARTEFACTOS / "variantes_bruto_y_costos.csv", index=False)
+        print(tabla.groupby("variante")[["operaciones", "bruto_medio", "costo_medio", "neto_medio"]].mean())
+        return
     estadisticas_parametros(cargar_precios()).to_csv(ARTEFACTOS / "parametros_train.csv", index=False)
     if opciones.solo_parametros:
         return
