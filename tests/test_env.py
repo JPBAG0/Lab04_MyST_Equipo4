@@ -53,7 +53,8 @@ def test_operacion_de_referencia():
         },
         index=pd.date_range("2020-01-01", periods=5, freq="h"),
     )
-    env = TradingEnv(precios, np.zeros((5, 2)), ParametrosEnv(horizonte=3, stop=0.02, take=0.04))
+    parametros = ParametrosEnv(horizonte=3, stop=0.02, take=0.04, contribucion="crecimiento_log")
+    env = TradingEnv(precios, np.zeros((5, 2)), parametros)
     env.reset(seed=SEED)
     _, recompensa, _, _, info = env.step(LARGO)
     operacion = info["operacion"]

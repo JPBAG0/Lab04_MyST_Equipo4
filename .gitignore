@@ -6,3 +6,4 @@ venv/
 .vscode/
 .ipynb_checkpoints/
 artifacts/modelos/
+docs/presentacion.html

@@ -7,9 +7,9 @@ import numpy as np
 import pandas as pd
 
 from env import LARGO, PLANO, TradingEnv
-from reward import COSTO_POR_LADO
+from reward import COSTO_POR_LADO, pnl_operacion
 
-BARRAS_POR_ANO = 24 * 365  # el mercado opera de forma continua
+UN_ANO = pd.Timedelta(days=365)  # el mercado opera de forma continua, 24 x 365
 Politica = Callable[[np.ndarray], int]
 
 
@@ -54,25 +54,95 @@ def curva_horaria(bitacora: pd.DataFrame, precios: pd.DataFrame, capital_inicial
     return pd.Series(capital, index=precios.index, name="capital").ffill()
 
 
+def bitacora_comprar_y_mantener(
+    precios: pd.DataFrame, capital_inicial: float, costo: float = COSTO_POR_LADO
+) -> pd.DataFrame:
+    """Benchmark como una sola operacion larga con todo el capital y la misma contabilidad que el entorno.
+
+    Misma convencion de ejecucion que el agente: la decision se toma con la barra 0 y se compra en la
+    apertura de la barra 1; se vende en el cierre de la ultima barra. Costo por lado sobre el nocional
+    de entrada y el de salida (reward.pnl_operacion).
+    """
+    entrada, salida = precios["open"].iloc[1], precios["close"].iloc[-1]
+    bruto, costos, neto = pnl_operacion(1, entrada, salida, capital_inicial, costo)
+    ultima = len(precios) - 1
+    return pd.DataFrame(
+        [
+            {
+                "fecha_entrada": precios.index[1],
+                "fecha_salida": precios.index[ultima],
+                "razon_salida": "fin_datos",
+                "lado": 1,
+                "precio_entrada": entrada,
+                "precio_salida": salida,
+                "tamano": capital_inicial / entrada,
+                "nocional": capital_inicial,
+                "pnl_bruto": bruto,
+                "costos": costos,
+                "pnl_neto": neto,
+                "duracion_barras": ultima,
+                "ambigua": False,
+                "indice_entrada": 1,
+                "indice_salida": ultima,
+            }
+        ]
+    )
+
+
 def comprar_y_mantener(precios: pd.DataFrame, capital_inicial: float, costo: float = COSTO_POR_LADO) -> pd.Series:
-    """Benchmark: compra en la primera apertura y vende en el ultimo cierre, con costo por lado."""
-    unidades = capital_inicial * (1.0 - costo) / precios["open"].iloc[0]
-    curva = unidades * precios["close"]
-    curva.iloc[-1] *= 1.0 - costo
-    return curva.rename("comprar_y_mantener")
+    """Curva horaria del benchmark comprar y mantener; empieza en `capital_inicial` como la del agente."""
+    bitacora = bitacora_comprar_y_mantener(precios, capital_inicial, costo)
+    return curva_horaria(bitacora, precios, capital_inicial).rename("comprar_y_mantener")
+
+
+def precios_de_indice(cierres_indice: pd.Series, fechas: pd.DatetimeIndex) -> pd.DataFrame:
+    """Lleva los cierres de un indice externo a la rejilla horaria con el ultimo cierre ya publicado.
+
+    `cierres_indice` debe estar indexado por la hora UTC en que se publica cada cierre (por ejemplo
+    21:00 UTC para el S&P 500 en horario de verano de EE. UU.); asi ninguna hora usa un cierre futuro.
+    Apertura y cierre son el mismo valor porque el indice no cotiza en la rejilla horaria de BTC.
+    """
+    valores = cierres_indice.sort_index().asof(fechas).to_numpy(float)
+    if np.isnan(valores[1]):
+        raise ValueError("el indice no tiene un cierre publicado antes de la primera compra")
+    return pd.DataFrame({"open": valores, "close": valores}, index=fechas)
+
+
+def indexar(cierres_indice: pd.Series, precios: pd.DataFrame, capital_inicial: float,
+            costo: float = COSTO_POR_LADO) -> pd.Series:
+    """Benchmark de indexar a un indice externo (S&P 500) en las mismas fechas y con el mismo costo.
+
+    La fuente de los datos del S&P 500 esta pendiente de confirmar con el profesor; esta funcion no
+    trae datos, solo recibe la serie de cierres.
+    """
+    return comprar_y_mantener(precios_de_indice(cierres_indice, precios.index), capital_inicial, costo).rename("indexar")
+
+
+def anos_calendario(indice: pd.DatetimeIndex) -> float:
+    """Anos de calendario entre la primera y la ultima marca (no el numero de filas, por los huecos)."""
+    return (indice[-1] - indice[0]) / UN_ANO
 
 
 def metricas(curva: pd.Series, bitacora: pd.DataFrame) -> dict[str, float]:
-    """Calcula las metricas del enunciado (3.7) con tasa libre de riesgo cero."""
+    """Calcula las metricas del enunciado (3.7) con tasa libre de riesgo cero.
+
+    La anualizacion usa el tiempo de calendario de la curva: con huecos en los datos, contar filas
+    como horas subestima los anos. Las barras por ano para escalar la volatilidad son las barras
+    observadas entre los anos de calendario, de modo que media y varianza se escalan igual.
+    """
     retornos = curva.pct_change().dropna()
-    anos = len(retornos) / BARRAS_POR_ANO
+    anos = anos_calendario(curva.index)
+    barras_por_ano = len(retornos) / anos
     total = curva.iloc[-1] / curva.iloc[0] - 1.0
     anualizado = (1.0 + total) ** (1.0 / anos) - 1.0
-    volatilidad = retornos.std() * np.sqrt(BARRAS_POR_ANO)
-    bajada = np.sqrt((retornos.clip(upper=0.0) ** 2).mean()) * np.sqrt(BARRAS_POR_ANO)
-    media_anual = retornos.mean() * BARRAS_POR_ANO
+    volatilidad = retornos.std() * np.sqrt(barras_por_ano)
+    bajada = np.sqrt((retornos.clip(upper=0.0) ** 2).mean()) * np.sqrt(barras_por_ano)
+    media_anual = retornos.mean() * barras_por_ano
     drawdown = (curva / curva.cummax() - 1.0).min()
     hay = len(bitacora) > 0
+    if hay:
+        horas = (bitacora["fecha_salida"] - bitacora["fecha_entrada"]) / pd.Timedelta(hours=1) + 1.0
+        negociado = (bitacora["nocional"] + bitacora["tamano"] * bitacora["precio_salida"]).sum()
     return {
         "retorno_total": total,
         "retorno_anualizado": anualizado,
@@ -83,8 +153,34 @@ def metricas(curva: pd.Series, bitacora: pd.DataFrame) -> dict[str, float]:
         "calmar": anualizado / abs(drawdown) if drawdown < 0 else np.nan,
         "hit_rate": (bitacora["pnl_neto"] > 0).mean() if hay else np.nan,
         "duracion_media_barras": bitacora["duracion_barras"].mean() if hay else np.nan,
-        "rotacion_anual": 2.0 * bitacora["nocional"].sum() / curva.mean() / anos if hay else 0.0,
+        "duracion_media_horas": horas.mean() if hay else np.nan,
+        # Rotacion: valor negociado (compras mas ventas) entre el capital medio, por ano.
+        "rotacion_anual": negociado / curva.mean() / anos if hay else 0.0,
         "operaciones": float(len(bitacora)),
+    }
+
+
+def relacion_con_btc(curva: pd.Series, precios: pd.DataFrame) -> dict[str, float]:
+    """Correlacion y beta de los retornos horarios de la curva contra los de BTC en el mismo tramo (3.9.3).
+
+    Incluye las horas sin posicion (retorno 0), porque la pregunta es si el resultado del agente se
+    explica por la exposicion a BTC. Una correlacion alta con beta menor a 1 es lo que produciria una
+    posicion larga mantenida solo una fraccion del tiempo (un largo filtrado).
+    """
+    retornos = pd.concat([curva.pct_change(), precios["close"].pct_change()], axis=1, keys=["agente", "btc"]).dropna()
+    covarianza = retornos.cov().loc["agente", "btc"]
+    sin_variacion = retornos["agente"].std() == 0.0  # agente que nunca opera: correlacion no definida
+    return {
+        "correlacion_btc": np.nan if sin_variacion else retornos["agente"].corr(retornos["btc"]),
+        "beta_btc": covarianza / retornos["btc"].var(),
+    }
+
+
+def exceso_sobre(estrategia: dict[str, float], benchmark: dict[str, float], nombre: str) -> dict[str, float]:
+    """Retorno en exceso (alfa) de la estrategia sobre un benchmark, total y anualizado."""
+    return {
+        f"alfa_total_{nombre}": estrategia["retorno_total"] - benchmark["retorno_total"],
+        f"alfa_anualizado_{nombre}": estrategia["retorno_anualizado"] - benchmark["retorno_anualizado"],
     }
 
 

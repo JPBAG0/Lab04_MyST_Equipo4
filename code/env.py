@@ -8,6 +8,8 @@ Convenciones:
 - La decision en t usa barras hasta t y se ejecuta en la apertura de t+1.
 - Si el stop y el take-profit caen en la misma barra, por defecto se ejecuta primero el stop.
 - Si una barra abre mas alla del stop o del take-profit, se llena en esa apertura.
+- El horizonte se mide en horas de calendario desde la apertura, no en filas: desde 2025 el
+  archivo omite barras y 24 filas pueden abarcar mas de 24 horas.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import numpy as np
 import pandas as pd
 from gymnasium import spaces
 
-from reward import CONTRIBUCIONES, COSTO_POR_LADO, pnl_operacion
+from reward import COSTO_POR_LADO, LAMBDA_DRAWDOWN, Transicion, contribucion, pnl_operacion
 
 PLANO, LARGO, CORTO = 0, 1, 2
 N_FISICAS = 3  # capital relativo, drawdown actual y barras desde el ultimo cierre
@@ -28,7 +30,7 @@ N_FISICAS = 3  # capital relativo, drawdown actual y barras desde el ultimo cier
 class ParametrosEnv:
     """Parametros de diseno del entorno. Los valores por defecto son PROVISIONALES."""
 
-    horizonte: int = 24  # barras maximas en posicion
+    horizonte: int = 24  # horas maximas en posicion, contando la barra de entrada
     stop: float = 0.02  # distancia del stop-loss como fraccion del precio de entrada
     take: float = 0.04  # distancia del take-profit
     costo: float = COSTO_POR_LADO
@@ -37,7 +39,8 @@ class ParametrosEnv:
     stop_primero: bool = True  # resolucion de la ambiguedad intrabarra
     permite_cortos: bool = True
     fraccion_ruina: float = 0.5  # el episodio termina si el capital cae a esta fraccion
-    contribucion: str = "crecimiento_log"
+    contribucion: str = "crecimiento_log_drawdown"  # elegida en validacion frente a "crecimiento_log"
+    peso_drawdown: float = LAMBDA_DRAWDOWN  # solo lo usa la contribucion crecimiento_log_drawdown
 
 
 class TradingEnv(gym.Env):
@@ -55,6 +58,7 @@ class TradingEnv(gym.Env):
         self.maximo = precios["high"].to_numpy(float)
         self.minimo = precios["low"].to_numpy(float)
         self.cierre = precios["close"].to_numpy(float)
+        self._horas = ((self.fechas - self.fechas[0]) / pd.Timedelta(hours=1)).to_numpy(float)
         self.x = np.asarray(observaciones, dtype=np.float32)
         self.action_space = spaces.Discrete(3)
         self.observation_space = spaces.Box(-np.inf, np.inf, shape=(self.x.shape[1] + N_FISICAS,), dtype=np.float32)
@@ -95,9 +99,11 @@ class TradingEnv(gym.Env):
         entrada = self.apertura[i_entrada]
         precio_stop = entrada * (1.0 - lado * self.p.stop)
         precio_take = entrada * (1.0 + lado * self.p.take)
-        ultima = min(i_entrada + self.p.horizonte - 1, self.fin)
+        # Ultima barra cuya apertura cae dentro de las `horizonte` horas que empiezan en la entrada.
+        limite = self._horas[i_entrada] + self.p.horizonte - 1
+        ultima = min(int(np.searchsorted(self._horas, limite, side="right")) - 1, self.fin)
         ambigua = False
-        completo = ultima == i_entrada + self.p.horizonte - 1
+        completo = ultima < self.fin or self._horas[self.fin] >= limite
         k, salida, razon = ultima, self.cierre[ultima], "horizonte" if completo else "fin_datos"
         for i in range(i_entrada, ultima + 1):
             abre = self.apertura[i]
@@ -123,6 +129,7 @@ class TradingEnv(gym.Env):
                 break
         nocional = self.capital
         bruto, costos, neto = pnl_operacion(lado, entrada, salida, nocional, self.p.costo)
+        peor = self._peor_capital(lado, entrada, nocional, i_entrada, k, razon, salida)
         return {
             "fecha_entrada": self.fechas[i_entrada],
             "fecha_salida": self.fechas[k],
@@ -139,13 +146,28 @@ class TradingEnv(gym.Env):
             "ambigua": ambigua,
             "indice_entrada": i_entrada,
             "indice_salida": k,
+            "peor_capital": min(peor, nocional + neto),
         }
+
+    def _peor_capital(self, lado: int, entrada: float, nocional: float, i_entrada: int, k: int,
+                      razon: str, salida: float) -> float:
+        """Minimo del capital valuado a mercado en la posicion, con el extremo adverso de cada barra.
+
+        En la barra de salida por stop el extremo adverso es el precio de llenado; en las demas es el
+        minimo (largo) o el maximo (corto) de la barra. Incluye el costo de entrada ya pagado.
+        """
+        extremos = (self.minimo if lado == 1 else self.maximo)[i_entrada : k + 1].copy()
+        if razon == "stop":
+            extremos[-1] = salida
+        peor_precio = extremos.min() if lado == 1 else extremos.max()
+        unidades = nocional / entrada
+        return nocional - self.p.costo * nocional + lado * unidades * (peor_precio - entrada)
 
     def step(self, action: int):
         """Aplica la decision: esperar una barra o abrir una posicion y llevarla hasta su cierre."""
         accion = int(action)
         invalida = accion == CORTO and not self.p.permite_cortos
-        capital_antes, t_antes = self.capital, self.t
+        capital_antes, pico_antes, t_antes = self.capital, self.pico, self.t
         operacion = None
         if accion == PLANO or invalida:
             self.t += 1
@@ -157,7 +179,9 @@ class TradingEnv(gym.Env):
             self.t = operacion["indice_salida"]
             self.barras_plano = 0
             self.bitacora.append(operacion)
-        recompensa = float(CONTRIBUCIONES[self.p.contribucion](capital_antes, self.capital))
+        peor = operacion["peor_capital"] if operacion else self.capital
+        transicion = Transicion(capital_antes, self.capital, peor, pico_antes)
+        recompensa = float(contribucion(self.p.contribucion, transicion, self.p.peso_drawdown))
         terminated = bool(self.capital <= self.p.fraccion_ruina * self.p.capital_inicial)
         truncated = bool(self.t >= self.fin)
         info = {
