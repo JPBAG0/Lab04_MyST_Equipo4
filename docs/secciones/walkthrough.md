@@ -101,6 +101,7 @@ Decisiones no evidentes:
 | `tests/test_env.py` | Las cuatro obligatorias: `check_env` sin advertencias, causalidad de la observación, operación de referencia a mano (take-profit en la segunda barra, P&L neto de 374.50) e identidad contable |
 | `tests/test_variables.py` | Causalidad de las 17 candidatas con huecos y ventanas en horas de calendario |
 | `tests/test_metricas.py` | Comprar y mantener, métricas, anualización con huecos, benchmark del S&P 500 sin cierres futuros, correlación y alfa, todos a mano |
+| `tests/test_datos_reales.py` | Las obligatorias sobre el BTCUSDT real (causalidad en el fin del train y alrededor del hueco de 145 horas de 2025, `check_env` en la validación de 2025, identidad contable) y la identidad contable de los cuatro `trade_log` entregados contra `metrics_summary.csv` |
 | `tests/test_analisis_variables.py` | El objetivo del análisis de variables no usa precios posteriores al train |
 | `tests/test_eda.py` | Fechado de ciclos y conclusiones de estacionariedad |
 | `tests/test_contribucion.py` | Drawdown de la operación de referencia a mano, drawdown que solo cuenta lo que profundiza, horizonte en horas con un hueco y causalidad de la creencia |
