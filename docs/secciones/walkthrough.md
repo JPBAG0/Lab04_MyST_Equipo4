@@ -82,7 +82,7 @@ Decisiones no evidentes:
 
 ## 8. Experimentos de diseño (`experimentos.py`)
 
-- `operar_en_cada_barra` es una versión vectorizada de `_simular_operacion` (abre en cada barra y aplica las mismas reglas de llenado). Sirve para recorrer la rejilla de horizonte, stop y take-profit sobre todo el train en segundos. Se verificó contra el entorno en 214 operaciones largas y 214 cortas de 2019, sin ninguna diferencia en razón de salida ni en P&L neto.
+- `operar_en_cada_barra` es una versión vectorizada de `_simular_operacion` (abre en cada barra y aplica las mismas reglas de llenado). Sirve para recorrer la rejilla de horizonte, stop y take-profit sobre todo el train en segundos. `test_simulacion_vectorizada_igual_al_entorno` (en `tests/test_datos_reales.py`) la compara contra el entorno en 210 operaciones largas y 210 cortas de 2019, sin ninguna diferencia en razón de salida, duración ni P&L neto.
 - `VARIANTES` cambia una sola decisión respecto de la base; `correr_variante` entrena y evalúa una variante en un fold y una semilla, y `comparar_en_validacion` las reparte en procesos paralelos. Nada de esto toca la prueba.
 
 ## 8b. Selección, prueba y análisis de la prueba (`main.py` y `analisis_prueba.py`)

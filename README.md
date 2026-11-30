@@ -41,7 +41,7 @@ Otros comandos:
 - `python main.py` hace lo mismo sin tocar la prueba.
 - `python main.py --rapido` corre un fold, una semilla y 2,000 pasos para comprobar que todo conecta.
 - `python -m pytest -q tests` corre las pruebas.
-- `python code/experimentos.py` corre los experimentos de diseño en validación (contribución, creencia, cortos, episodio, horizonte y la ablación por familia de variables) y escribe `variantes_*.csv` y `parametros_train.csv`.
+- `python code/experimentos.py` corre los experimentos de diseño en validación (contribución, creencia, cortos, episodio, horizonte y la ablación por familia de variables) y escribe `variantes_*.csv`, `parametros_train.csv` y `creencia_delta.csv`.
 - `python docs/construir_pdf.py` arma `docs/reporte.pdf` y `docs/walkthrough.pdf`; `python docs/figuras_presentacion.py` y `python docs/construir_presentacion.py` arman `docs/presentacion.pdf` (necesita Edge o Chrome para imprimir el PDF).
 
 ## Estructura
