@@ -1,0 +1,27 @@
+{
+  "fold": 2,
+  "semilla": 42,
+  "algoritmo": "PPO",
+  "pasos": 50000,
+  "hiperparametros": {},
+  "parametros_env": {
+    "horizonte": 24,
+    "stop": 0.02,
+    "take": 0.04,
+    "costo": 0.00125,
+    "capital_inicial": 10000.0,
+    "largo_episodio": null,
+    "stop_primero": true,
+    "permite_cortos": true,
+    "fraccion_ruina": 0.5,
+    "contribucion": "crecimiento_log_drawdown",
+    "peso_drawdown": 2.0
+  },
+  "largo_episodio": 720,
+  "versiones": {
+    "stable_baselines3": "2.9.2",
+    "gymnasium": "1.4.0",
+    "torch": "2.14.1+cpu",
+    "numpy": "2.5.4"
+  }
+}
