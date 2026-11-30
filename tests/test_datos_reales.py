@@ -14,6 +14,7 @@ from stable_baselines3.common.env_checker import check_env
 from data import calcular_features, cargar_precios, preparar_fold
 from env import ParametrosEnv, TradingEnv
 from evaluate import curva_horaria, politica_aleatoria, recorrer
+from experimentos import operar_en_cada_barra
 
 ARTEFACTOS = Path(__file__).resolve().parents[1] / "artifacts"
 SEED = 42
@@ -61,6 +62,30 @@ def test_identidad_contable_con_datos_reales(precios):
     bitacora = recorrer(env, politica_aleatoria(SEED), SEED)
     assert len(bitacora) > 10
     assert env.capital == pytest.approx(env.p.capital_inicial + bitacora["pnl_neto"].sum(), rel=1e-12)
+
+
+@pytest.mark.parametrize("lado", [1, -1])
+def test_simulacion_vectorizada_igual_al_entorno(precios, lado):
+    """operar_en_cada_barra (experimentos.py) reproduce la operacion del entorno en 2019, una por una.
+
+    Se compara una entrada cada 41 barras cuyas 24 barras siguientes son horas consecutivas: la
+    version vectorizada mide el horizonte en filas y el entorno en horas.
+    """
+    tramo = precios.loc["2019-01-01":"2019-12-31 23:00"]
+    vector = operar_en_cada_barra(tramo, lado, 24, 0.02, 0.04)
+    env = TradingEnv(tramo, np.zeros((len(tramo), 1)), ParametrosEnv())
+    horas = ((tramo.index - tramo.index[0]) / pd.Timedelta(hours=1)).to_numpy()
+    revisadas = 0
+    for j in range(1, len(vector), 41):
+        if horas[j + 23] - horas[j] != 23:
+            continue
+        env._reiniciar_estado(j - 1, len(tramo) - 1)
+        operacion = env._simular_operacion(lado)
+        assert operacion["razon_salida"] == vector["razon"].iloc[j]
+        assert operacion["duracion_barras"] == vector["duracion"].iloc[j]
+        assert operacion["pnl_neto"] / operacion["nocional"] == pytest.approx(vector["neto"].iloc[j], abs=1e-12)
+        revisadas += 1
+    assert revisadas > 200
 
 
 @pytest.mark.parametrize("fold", [1, 2, 3, 4])
