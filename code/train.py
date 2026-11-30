@@ -18,7 +18,7 @@ from env import ParametrosEnv, TradingEnv
 from evaluate import Politica
 
 ALGORITMOS: dict[str, type[BaseAlgorithm]] = {"DQN": DQN, "PPO": PPO}
-LARGO_EPISODIO = 24 * 30  # PROVISIONAL: episodios de 30 dias con inicio aleatorio
+LARGO_EPISODIO = 24 * 30  # episodios de 30 dias con inicio aleatorio; eleccion y alternativa en docs/secciones/formulacion.md
 
 
 def versiones() -> dict[str, str]:
