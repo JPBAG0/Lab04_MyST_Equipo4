@@ -19,8 +19,8 @@ import pandas as pd  # noqa: E402
 RAIZ = Path(__file__).resolve().parents[1]
 ARTEFACTOS = RAIZ / "artifacts"
 sys.path.insert(0, str(RAIZ / "code"))
-from data import cargar_precios, preparar_fold  # noqa: E402
-from evaluate import comprar_y_mantener, curva_horaria  # noqa: E402
+from data import cargar_precios, cargar_sp500, preparar_fold  # noqa: E402
+from evaluate import comprar_y_mantener, curva_horaria, indexar  # noqa: E402
 
 CAPITAL = 10_000.0
 FIGURAS = Path(__file__).resolve().parent / "figuras"
@@ -78,7 +78,7 @@ def figura_ablacion(resumen: pd.DataFrame) -> None:
     eje.set_xlim(-70, 48)
     eje.set_xlabel("Retorno total en validación (%)")
     eje.set_title("Ablación por familia de variables (DQN, λ = 2, 4 folds × 3 semillas)")
-    eje.legend(loc="lower left")
+    eje.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False)
     guardar(figura, "ablacion_familias")
 
 
@@ -126,15 +126,18 @@ def figura_horas_faltantes(precios: pd.DataFrame, ventanas: pd.DataFrame) -> Non
 
 
 def figura_capital_prueba(precios: pd.DataFrame) -> None:
-    """Capital del agente elegido contra comprar y mantener en los 4 folds de prueba, reconstruido de trade_log."""
+    """Capital del agente elegido contra ambos benchmarks en los 4 folds de prueba, reconstruido de trade_log."""
     periodos = {1: "2023", 2: "2024", 3: "2025", 4: "2026 (ene-abr)"}
+    sp500 = cargar_sp500()
     figura, ejes = plt.subplots(2, 2, figsize=(12, 7.2))
     for (fold, periodo), eje in zip(periodos.items(), ejes.flat):
         tramo = preparar_fold(precios, fold).tramos["test"].precios
         bitacora = pd.read_csv(ARTEFACTOS / f"trade_log_fold_{fold}.csv")
         agente = curva_horaria(bitacora, tramo, CAPITAL) / CAPITAL
         referencia = comprar_y_mantener(tramo, CAPITAL) / CAPITAL
-        eje.plot(referencia.index, referencia, color=NARANJA, linewidth=1.4, label="Comprar y mantener")
+        indice = indexar(sp500, tramo, CAPITAL)[1] / CAPITAL
+        eje.plot(referencia.index, referencia, color=NARANJA, linewidth=1.4, label="Comprar y mantener BTC")
+        eje.plot(indice.index, indice, color=VERDE, linewidth=1.4, label="Indexar S&P 500")
         eje.plot(agente.index, agente, color=AZUL, linewidth=1.8, label="Agente (DQN)")
         eje.axhline(1.0, color=GRIS, linewidth=1.0, linestyle="--", label="Efectivo")
         eje.set_title(f"Fold {fold} · prueba {periodo}: agente {agente.iloc[-1] - 1:+.0%}")
