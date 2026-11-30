@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from creencia import elegir_delta
 from data import FAMILIAS, FOLDS, SEED, DatosFold, Tramo, cargar_precios, preparar_fold
 from env import ParametrosEnv, TradingEnv
 from evaluate import evaluar
@@ -223,8 +224,14 @@ def resumir_variantes(tabla: pd.DataFrame) -> pd.DataFrame:
     return resumen.reindex([v for v in VARIANTES if v in resumen.index])
 
 
+def tabla_delta(precios: pd.DataFrame) -> pd.DataFrame:
+    """Log-verosimilitud predictiva de cada delta de la creencia con el train completo de los folds 1 y 4."""
+    return pd.concat([elegir_delta(precios.loc[: FOLDS[k]["train"][1] + " 23:00"]).assign(fold=k) for k in (1, 4)],
+                     ignore_index=True)
+
+
 def main() -> None:
-    """Escribe parametros_train.csv, variantes_validacion.csv y variantes_resumen.csv en artifacts/."""
+    """Escribe parametros_train.csv, creencia_delta.csv, variantes_validacion.csv y variantes_resumen.csv."""
     argumentos = argparse.ArgumentParser(description="Experimentos de diseno del entorno")
     argumentos.add_argument("--rapido", action="store_true")
     argumentos.add_argument("--solo-parametros", action="store_true")
@@ -240,6 +247,7 @@ def main() -> None:
         print(tabla.groupby("variante")[["operaciones", "bruto_medio", "costo_medio", "neto_medio"]].mean())
         return
     estadisticas_parametros(cargar_precios()).to_csv(ARTEFACTOS / "parametros_train.csv", index=False)
+    tabla_delta(cargar_precios()).to_csv(ARTEFACTOS / "creencia_delta.csv", index=False)
     if opciones.solo_parametros:
         return
     ruta = ARTEFACTOS / "variantes_validacion.csv"
