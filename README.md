@@ -12,8 +12,8 @@ Microestructura y Sistemas de Trading, ITESO, Otoño 2026. Equipo 4.
 | Ian Carlo Escalante Martínez | ianmartinez01 | Formulación de Powell, componente de creencia, contribución, parámetros del entorno, experimentos de diseño, reporte y recorrido del código |
 
 ## Nivel de alcance
-Completo: todos los entregables de las secciones 2 a 4 del enunciado. Dos desviaciones declaradas:
-- El benchmark del S&P 500 no se calcula porque el enunciado no permite datos externos de precio; `indexar()` en `code/evaluate.py` ya lo construye (con el mismo costo y sin cierres futuros) en cuanto se le pase la serie.
+Completo: todos los entregables de las secciones 2 a 4 del enunciado. Dos decisiones declaradas:
+- El benchmark del S&P 500 (sección 3.7) usa la serie diaria `SP500` de FRED, en `data/SP500_FRED.csv`. Es la única fuente externa y solo sirve para comparar: no entra al estado ni a la recompensa del agente, que usan solo el archivo de Canvas (3.1). Sus filas se agregaron a los artefactos de la corrida final sin reentrenar, porque no dependen del agente (detalle en la sección de resultados del reporte); `main.py --prueba` ya las genera.
 - No hay acción de cierre explícita (el cuarto evento de la sección 3.3 es opcional); la posición se cierra por horizonte, stop o take-profit. La razón está en la formulación del reporte.
 
 ## Instalación
@@ -58,8 +58,8 @@ Lab04_MyST_Equipo4/
 │   ├── experimentos.py       variantes de diseño y ablación en validación
 │   ├── analisis_prueba.py    sensibilidad, peores operaciones y mayor drawdown en prueba
 │   └── plots.py              figuras
-├── data/              Binance_BTCUSDT_1h.csv, tal como está en Canvas
-├── artifacts/         artefactos que genera main.py (los modelos entrenados no se suben)
+├── data/              Binance_BTCUSDT_1h.csv, tal como está en Canvas, y SP500_FRED.csv (solo benchmark)
+├── artifacts/         artefactos que genera main.py (los pesos de los modelos entrenados no se suben)
 ├── tests/             las cuatro pruebas obligatorias y las de variables, métricas, EDA y contribución
 └── docs/              reporte.pdf, walkthrough.pdf, presentacion.pdf, secciones/ y scripts que los arman
 ```
