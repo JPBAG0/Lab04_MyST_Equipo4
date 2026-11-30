@@ -62,7 +62,7 @@ Lab04_MyST_Equipo4/
 │   └── plots.py              figuras
 ├── data/              Binance_BTCUSDT_1h.csv, tal como está en Canvas, y SP500_FRED.csv (solo benchmark)
 ├── artifacts/         artefactos que genera main.py (los pesos de los modelos entrenados no se suben)
-├── tests/             las cuatro pruebas obligatorias y las de variables, métricas, EDA y contribución
+├── tests/             las cuatro pruebas obligatorias (con datos sintéticos y con el BTCUSDT real) y las de variables, métricas, EDA y contribución
 └── docs/              reporte.pdf, walkthrough.pdf, presentacion.pdf, secciones/ y scripts que los arman
 ```
 
