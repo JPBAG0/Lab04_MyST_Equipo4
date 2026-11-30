@@ -35,6 +35,8 @@ Hace, en orden: auditoría y análisis exploratorio (`btcusdt_eda.pdf`), anális
 
 Reproducibilidad: en la misma máquina, dos corridas con las mismas semillas dan exactamente las mismas cifras. Entre máquinas distintas no: PyTorch en CPU cambia el orden de las sumas según el procesador y el número de hilos, y el entrenamiento diverge. Por ejemplo, la validación del fold 1 con λ = 2 da −62%, −7% y −47% (semillas 42, 43 y 44) en la máquina donde se corrieron los experimentos de diseño y −69%, +8% y −51% en la que corrió la versión final. La diferencia es del mismo tamaño que la dispersión entre semillas, que es la incertidumbre que reportamos.
 
+Metadatos de cada corrida: cada entrenamiento escribe `artifacts/modelos/<algoritmo>_fold<k>_semilla<s>.json` con las versiones de Stable-Baselines3, Gymnasium, PyTorch y NumPy (`versiones()` en `code/train.py`), los pasos, los hiperparámetros y los parámetros del entorno.
+
 Otros comandos:
 - `python main.py` hace lo mismo sin tocar la prueba.
 - `python main.py --rapido` corre un fold, una semilla y 2,000 pasos para comprobar que todo conecta.
