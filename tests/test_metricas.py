@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from data import FOLDS, cargar_sp500
 from evaluate import comprar_y_mantener, exceso_sobre, indexar, metricas, relacion_con_btc
 
 CAPITAL = 10_000.0
@@ -95,15 +96,37 @@ def test_indexar_no_usa_cierres_futuros():
 
     A las 20:00 del dia 2 el ultimo cierre publicado sigue siendo 100: curva = 10,000 - 12.50 = 9,987.50.
     A las 21:00 del dia 2 vale 10,000 - 12.50 + 100 * 10 = 10,987.50; al final (22:00) se vende: 10,973.75.
+    La bitacora es una sola operacion de 100 a 110 con P&L neto de 973.75.
     """
     cierres = pd.Series([100.0, 110.0], index=pd.DatetimeIndex(["2020-01-01 21:00", "2020-01-02 21:00"]))
     fechas = pd.date_range("2020-01-01 20:00", "2020-01-02 22:00", freq="h")
     precios = pd.DataFrame(index=fechas)
-    curva = indexar(cierres, precios, CAPITAL)
+    bitacora, curva = indexar(cierres, precios, CAPITAL)
     assert curva.iloc[0] == CAPITAL
     assert curva.loc["2020-01-02 20:00"] == pytest.approx(9_987.5)
     assert curva.loc["2020-01-02 21:00"] == pytest.approx(10_987.5)
     assert curva.iloc[-1] == pytest.approx(10_973.75)
+    assert bitacora[["precio_entrada", "precio_salida"]].iloc[0].tolist() == [100.0, 110.0]
+    assert bitacora["pnl_neto"].iloc[0] == pytest.approx(973.75)
+
+
+def test_sp500_se_publica_al_cierre_de_nueva_york(tmp_path):
+    """Las 16:00 de Nueva York son 21:00 UTC en invierno (4 de enero) y 20:00 UTC en verano (1 de julio).
+
+    El 1 de enero es feriado: FRED lo trae vacio y se descarta.
+    """
+    ruta = tmp_path / "sp500.csv"
+    ruta.write_text("observation_date,SP500\n2021-01-01,\n2021-01-04,3700.65\n2021-07-01,4319.94\n")
+    cierres = cargar_sp500(ruta)
+    assert cierres.index.tolist() == [pd.Timestamp("2021-01-04 21:00"), pd.Timestamp("2021-07-01 20:00")]
+    assert cierres.tolist() == [3700.65, 4319.94]
+
+
+def test_sp500_cubre_validacion_y_prueba_de_todos_los_folds():
+    """El archivo de FRED tiene un cierre publicado antes de la primera validacion y llega al final de la prueba."""
+    cierres = cargar_sp500()
+    assert cierres.index[0] < pd.Timestamp(FOLDS[1]["val"][0])
+    assert cierres.index[-1] >= pd.Timestamp(FOLDS[4]["test"][1])
 
 
 def test_relacion_con_btc_a_mano():

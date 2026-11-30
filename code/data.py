@@ -13,6 +13,9 @@ import pandas as pd
 
 SEED = 42
 RUTA_DATOS = Path(__file__).resolve().parents[1] / "data" / "Binance_BTCUSDT_1h.csv"
+# Serie SP500 de FRED (St. Louis Fed), descargada el 2026-11-29; solo se usa como benchmark (3.7).
+RUTA_SP500 = Path(__file__).resolve().parents[1] / "data" / "SP500_FRED.csv"
+HORA_CIERRE_NY = pd.Timedelta(hours=16)  # cierre de la bolsa de Nueva York, hora local
 
 # Protocolo de ventana expansiva del enunciado (3.6): fin de entrenamiento, validacion y prueba.
 FOLDS: dict[int, dict[str, tuple[str, str]]] = {
@@ -106,6 +109,20 @@ def cargar_precios(ruta: Path = RUTA_DATOS) -> pd.DataFrame:
     precios = precios[~precios.index.duplicated(keep="last")].sort_index()
     precios["hueco"] = precios.index.to_series().diff() > UNA_HORA
     return precios
+
+
+def cargar_sp500(ruta: Path = RUTA_SP500) -> pd.Series:
+    """Cierres diarios del S&P 500 indexados por la hora UTC en que se publican.
+
+    Solo sirve para el benchmark de indexar (3.7): nunca entra al estado del agente, que se construye
+    solo con el CSV de Canvas (3.1). Los dias sin cotizacion (feriados de EE. UU.) vienen vacios y se
+    descartan. Cada cierre se fecha a las 16:00 de Nueva York convertidas a UTC (20:00 en horario de
+    verano, 21:00 en invierno), asi `evaluate.indexar` nunca usa un cierre antes de que exista.
+    """
+    crudo = pd.read_csv(ruta).dropna(subset=["SP500"])
+    local = pd.to_datetime(crudo["observation_date"]) + HORA_CIERRE_NY
+    publicacion = local.dt.tz_localize("America/New_York").dt.tz_convert("UTC").dt.tz_localize(None)
+    return pd.Series(crudo["SP500"].to_numpy(float), index=pd.DatetimeIndex(publicacion, name="fecha"), name="sp500")
 
 
 def cierre_hace(cierre: pd.Series, horas: int) -> pd.Series:

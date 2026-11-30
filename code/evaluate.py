@@ -98,8 +98,8 @@ def comprar_y_mantener(precios: pd.DataFrame, capital_inicial: float, costo: flo
 def precios_de_indice(cierres_indice: pd.Series, fechas: pd.DatetimeIndex) -> pd.DataFrame:
     """Lleva los cierres de un indice externo a la rejilla horaria con el ultimo cierre ya publicado.
 
-    `cierres_indice` debe estar indexado por la hora UTC en que se publica cada cierre (por ejemplo
-    21:00 UTC para el S&P 500 en horario de verano de EE. UU.); asi ninguna hora usa un cierre futuro.
+    `cierres_indice` debe estar indexado por la hora UTC en que se publica cada cierre (para el S&P 500,
+    20:00 UTC en horario de verano de EE. UU. y 21:00 en invierno); asi ninguna hora usa un cierre futuro.
     Apertura y cierre son el mismo valor porque el indice no cotiza en la rejilla horaria de BTC.
     """
     valores = cierres_indice.sort_index().asof(fechas).to_numpy(float)
@@ -109,13 +109,16 @@ def precios_de_indice(cierres_indice: pd.Series, fechas: pd.DatetimeIndex) -> pd
 
 
 def indexar(cierres_indice: pd.Series, precios: pd.DataFrame, capital_inicial: float,
-            costo: float = COSTO_POR_LADO) -> pd.Series:
+            costo: float = COSTO_POR_LADO) -> tuple[pd.DataFrame, pd.Series]:
     """Benchmark de indexar a un indice externo (S&P 500) en las mismas fechas y con el mismo costo.
 
-    La fuente de los datos del S&P 500 esta pendiente de confirmar con el profesor; esta funcion no
-    trae datos, solo recibe la serie de cierres.
+    Misma operacion unica que comprar y mantener BTC, sobre los cierres del indice llevados a la
+    rejilla horaria de `precios`. Regresa (bitacora, curva horaria) para medirlo con `metricas` igual
+    que a los demas.
     """
-    return comprar_y_mantener(precios_de_indice(cierres_indice, precios.index), capital_inicial, costo).rename("indexar")
+    del_indice = precios_de_indice(cierres_indice, precios.index)
+    bitacora = bitacora_comprar_y_mantener(del_indice, capital_inicial, costo)
+    return bitacora, curva_horaria(bitacora, del_indice, capital_inicial).rename("indexar")
 
 
 def anos_calendario(indice: pd.DatetimeIndex) -> float:

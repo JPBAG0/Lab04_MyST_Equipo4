@@ -6,7 +6,7 @@ Las preguntas 1 a 3 se responden con detalle en las secciones de datos, selecci�
 
 ## 1. Regímenes del entrenamiento
 
-Once regímenes entre 2017-08 y 2024-12, fechados con picos y valles sobre el cierre diario (ventana de 90 días, fases de al menos 20% y 60 días). Son de cuatro tipos: alcistas de volatilidad extrema (R1: +343%, volatilidad de 130%), bajistas largos y profundos (R2: −82% y R8: −76%, casi un año cada uno), colapsos rápidos (R6: −51% en 98 días) y alcistas de baja volatilidad (R9: +349% con 43% de volatilidad). El fechado no cambia con 12 combinaciones de sus parámetros.
+Once regímenes entre 2017-08 y 2024-12, fechados con picos y valles sobre el cierre diario (ventana de 90 días, fases de al menos 20% y 60 días). Son de cuatro tipos: alcistas de volatilidad extrema (R1: +343%, volatilidad de 130%), bajistas largos y profundos (R2: −82% y R8: −76%, casi un año cada uno), colapsos rápidos (R6: −51% en 98 días) y alcistas de baja volatilidad (R9: +349% con 43% de volatilidad). El fechado no cambia en 12 de 18 combinaciones de sus parámetros (todas las de ventana de 90 y 120 días); con ventana de 60 días salen de 9 a 17 regímenes.
 
 ## 2. Contenido del estado de información
 
@@ -32,7 +32,7 @@ Dos factores agravan los folds 1 y 2. El fold 1 se prueba en 2023, dentro de R9 
 
 ## 5. ¿Supera a comprar y mantener y a indexar al S&P 500 después de costos?
 
-No a comprar y mantener: el alfa medio es de −92.8 puntos (de −195.1 a +4.8), y solo es positivo en 2026, cuando BTC cayó. Tampoco supera a quedarse en efectivo, que gana en los cuatro folds con 0%. El S&P 500 no se pudo calcular porque el enunciado no permite datos externos de precio.
+No a comprar y mantener: el alfa medio es de −92.8 puntos (de −195.1 a +4.8), y solo es positivo en 2026, cuando BTC cayó. Tampoco al S&P 500: indexar gana +16.9% de media (de +4.4% a +24.0%) y el alfa del agente es negativo en los cuatro folds (−45.4 puntos de media, de −68.0 a −10.5). Ni siquiera en 2026, el único fold en que el agente le gana a BTC, supera al S&P (−6.0% contra +4.4%). Tampoco supera a quedarse en efectivo, que gana en los cuatro folds con 0%.
 
 Lo que mide nuestro resultado es el costo de rotación más la exposición direccional residual del agente, no una ventaja. La ganancia bruta por operación en prueba va de −0.24% a +0.13%, contra un costo de 0.25% por vuelta completa; en 2025, el mejor año en bruto, la ganancia bruta acumulada fue +25.8% del nocional y los costos 49.0%. Lo que sobra después de costos es una apuesta corta casi permanente, cuyo resultado lo decide si el año sube o baja.
 
@@ -70,6 +70,8 @@ Segundo algoritmo. PPO (una política PFA, que mapea el estado directo a la acci
 ## Análisis de operaciones (sección 3.9)
 
 ### Las tres operaciones con mayor pérdida
+
+Se ordenan por rendimiento neto sobre el nocional, que es comparable entre folds aunque el capital cambie. La primera es la única que perdió más que el stop; las otras 171 salidas por stop empatan en −2.25% (2% más los costos), así que la segunda y la tercera representan a ese grupo: en empate quedan las primeras en el tiempo. En dólares, las dos siguientes serían cortos de enero de 2025 en el fold 3 (−242 y −237 USDT, abiertos con más capital en la cuenta).
 
 `artifacts/peores_operaciones.csv` trae, para cada una, las 12 variables de mercado sin normalizar y en z (como las vio el agente) y el estado físico en el momento de la decisión, una barra antes de la entrada.
 

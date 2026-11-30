@@ -96,23 +96,25 @@ def graficar_mayor_drawdown(precios: pd.DataFrame, bitacora: pd.DataFrame, curva
     desde, hasta = periodo["pico"] - pd.Timedelta(days=margen_dias), fin + pd.Timedelta(days=margen_dias)
     precio = precios.loc[desde:hasta, "close"]
     ops = bitacora[(bitacora["fecha_entrada"] >= desde) & (bitacora["fecha_entrada"] <= hasta)]
-    figura, eje = plt.subplots(figsize=(12, 5.5))
+    figura, eje = plt.subplots(figsize=(12, 6))
     eje.plot(precio.index, precio, color="gray", linewidth=1.0, label="Cierre BTCUSDT")
     largos, cortos = ops[ops["lado"] == 1], ops[ops["lado"] == -1]
     eje.scatter(largos["fecha_entrada"], largos["precio_entrada"], marker="^", color="tab:green", s=40, label="Entrada larga")
     eje.scatter(cortos["fecha_entrada"], cortos["precio_entrada"], marker="v", color="tab:red", s=40, label="Entrada corta")
     eje.scatter(ops["fecha_salida"], ops["precio_salida"], marker="x", color="black", s=25, label="Salida")
     eje.axvspan(periodo["pico"], periodo["valle"], color="tab:red", alpha=0.08, label="Pico a valle")
-    eje.set_xlabel("Fecha (UTC)")
-    eje.set_ylabel("Precio (USDT)")
+    eje.set_xlabel("Fecha (UTC)", fontsize=12)
+    eje.set_ylabel("Precio (USDT)", fontsize=12)
     capital = eje.twinx()
     tramo_curva = curva.loc[desde:hasta]
     capital.plot(tramo_curva.index, tramo_curva, color="tab:blue", linewidth=1.2, label="Capital del agente")
-    capital.set_ylabel("Capital del agente (USDT)")
+    capital.set_ylabel("Capital del agente (USDT)", fontsize=12)
     lineas = eje.get_legend_handles_labels()
     lineas_capital = capital.get_legend_handles_labels()
-    eje.legend(lineas[0] + lineas_capital[0], lineas[1] + lineas_capital[1], loc="best", fontsize=8)
-    eje.set_title(titulo)
+    # Leyenda debajo de los ejes: dentro tapaba el precio y las operaciones.
+    eje.legend(lineas[0] + lineas_capital[0], lineas[1] + lineas_capital[1], loc="upper center",
+               bbox_to_anchor=(0.5, -0.12), ncol=6, fontsize=11, frameon=False)
+    eje.set_title(titulo, fontsize=14)
     eje.grid(alpha=0.3)
     figura.tight_layout()
     figura.savefig(ruta, dpi=150)
@@ -144,6 +146,8 @@ def analizar_prueba(precios: pd.DataFrame, elegidos: dict[int, str], parametros:
     agregada.to_csv(carpeta / "sensibilidad_prueba_agregada.csv")
 
     todas = pd.concat(operaciones, ignore_index=True)
+    # Rendimiento sobre el nocional, comparable entre folds aunque el capital cambie. Casi todas las
+    # salidas por stop empatan en -2.25%; en empate quedan las primeras en el tiempo (fold 1 primero).
     todas.nsmallest(3, "rendimiento_operacion").to_csv(carpeta / "peores_operaciones.csv", index=False)
 
     tabla_periodos = pd.DataFrame(periodos)

@@ -128,7 +128,7 @@ La información que entra al estado es la misma en los cuatro folds, y las varia
 
 ## 9. Limitaciones
 
-- **Análisis univariado.** La información mutua mide cada variable por separado; no detecta variables que solo sirven combinadas ni redundancias de más de dos variables. La ablación por familias (`FAMILIAS` en `data.py`) es la prueba multivariada, y la corre el pipeline de entrenamiento.
+- **Análisis univariado.** La información mutua mide cada variable por separado; no detecta variables que solo sirven combinadas ni redundancias de más de dos variables. La ablación por familias (`FAMILIAS` en `data.py`) es la prueba multivariada, y la corre `code/experimentos.py` en validación.
 - **El umbral de redundancia de 0.85 es una elección.** Con 0.80, `vol_168` y `parkinson_24` (|Spearman| máximo de 0.82 entre folds) también se considerarían redundantes.
 - **Los objetivos son retornos, no el resultado de la operación.** El resultado real depende del stop, el take-profit y los costos (0.25% ida y vuelta). Una variable puede predecir retornos y aun así no mejorar la contribución neta.
 - **Relaciones débiles.** El Spearman más alto con el retorno *con signo* es de 0.041 en valor absoluto. Aunque sea estable, es una señal débil frente a 0.25% de costo por operación.

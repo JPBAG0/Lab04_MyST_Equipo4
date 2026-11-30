@@ -97,8 +97,8 @@ def diapositiva(etiqueta: str, titulo: str, cuerpo: str, disposicion: str = "dos
 
 
 def construir_html(diapositivas: list[str]) -> str:
-    """Documento completo con pie y numero de pagina."""
-    total = len(diapositivas)
+    """Documento completo con pie y numero de pagina (sin contar portada ni cierre)."""
+    total = len(diapositivas) - 1
     paginas = []
     for numero, contenido in enumerate(diapositivas):
         pie = ("" if numero == 0 else
@@ -319,20 +319,20 @@ TEXTOS = {
                 "puntos según el fold.",
     },
     "benchmarks": {
-        "titulo": "No le gana a comprar y mantener ni al efectivo: lo que medimos es el costo de rotar",
+        "titulo": "No le gana a ningún benchmark ni al efectivo: lo que medimos es el costo de rotar",
         "puntos": [
             "Alfa contra comprar y mantener: <b>−93 pts</b> de media (de −195 a +5)",
             "<b>Siempre plano (0%)</b> le gana en los 4 folds",
             "Bruto por operación en prueba: −0.24%, −0.08%, +0.13% y +0.12%; costo: <b>0.25%</b>",
             "Le gana a comprar y mantener solo en 2026, cuando BTC <b>cayó</b>",
-            "S&amp;P 500 no calculado: el enunciado no permite datos externos",
+            "Indexar al S&amp;P 500 gana <b>+16.9%</b> de media; alfa contra él: <b>−45 pts</b> (de −68 a −10)",
         ],
     },
     "operaciones": {
         "titulo": "Las tres peores operaciones son cortos que tocaron el stop",
         "puntos": [
             "Mayor drawdown: 2024, <b>−48%</b>, sangrado lento todo el año",
-            "Peor operación: corto del 12-mar-2026, el precio <b>brincó el stop</b>: −3.1% contra −2.25%",
+            "Peor operación: corto del 12-mar-2026, el precio <b>brincó el stop</b>: −3.1%; los otros 171 stops empatan en −2.25%",
             "Entró tras caídas fuertes (RSI −2 desv.) y tras subidas: <b>sin lógica de dirección</b>",
             "Correlación con BTC: <b>−0.19</b> de media; −0.37 en 2024: un corto filtrado",
             "Cambiar: tendencia de semanas en el estado y stop según la volatilidad estimada",
@@ -349,7 +349,7 @@ TEXTOS = {
         "filas": [
             ["Ejecución: todo el capital en la apertura o justo en el stop",
              "Con tamaño hay impacto; un stop se brinca si el precio salta",
-             "1 de 172 stops se brincó (−3.1%). Deslizar 0.05% por lado son ~13 pts más de pérdida por año"],
+             "1 de 172 stops se brincó (−3.1%). Deslizar 0.05% por lado son ~13 pts más de pérdida por fold"],
             ["Latencia: decide al cierre y llena en la apertura siguiente",
              "2 s de inferencia caben en una hora; el riesgo es el dato tarde",
              "En 2 s el precio se mueve ~0.02%. Con 1 barra de retraso: −23.3% contra −28.5%"],

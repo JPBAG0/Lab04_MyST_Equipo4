@@ -8,6 +8,8 @@ Todas las cifras de esta sección salen de `python main.py` (funciones `auditar_
 
 El archivo de Canvas (`data/Binance_BTCUSDT_1h.csv`, de CryptoDataDownload) trae velas horarias OHLCV de BTCUSDT de 2017-08-17 04:00 a 2026-04-26 23:00 UTC. La marca de tiempo de cada vela es su **hora de apertura**.
 
+El benchmark de indexar al S&P 500 (sección 3.7 del enunciado) usa una segunda fuente: la serie diaria `SP500` de FRED (Federal Reserve Bank of St. Louis), guardada sin modificar en `data/SP500_FRED.csv` y descargada el 2026-11-29. Solo sirve para comparar: no entra al estado ni a la recompensa del agente, que se construyen solo con el archivo de Canvas. `cargar_sp500` en `code/data.py` descarta los días sin cotización (feriados de EE. UU.) y fecha cada cierre a las 16:00 de Nueva York convertidas a UTC (20:00 en horario de verano y 21:00 en invierno). Así, cada hora del benchmark usa el último cierre ya publicado. Es el índice de precio, sin dividendos, así que el benchmark queda ligeramente por debajo de un fondo indexado real.
+
 El simulador decide en t con la información hasta el cierre de la barra t y ejecuta en la **apertura de t+1**. Esa convención es razonable con estos datos: en barras consecutivas, la diferencia entre la apertura de t y el cierre de t-1 tiene una mediana de 1.6e-7 y un percentil 99 de 0.20%. La apertura de la barra siguiente es, en la práctica, el precio disponible al momento de decidir. Lo que no modela es el impacto de mercado ni la latencia (se discute en la sección de fallas de producción).
 
 ## 2. Auditoría y limpieza
@@ -31,7 +33,7 @@ Después de limpiar quedan **75,082 barras únicas** de las 76,196 horas del cal
 - **Elección.** Las horas faltantes no se rellenan. Las variables se calculan con ventanas de calendario (por ejemplo, la volatilidad de las últimas 168 horas y no de las últimas 168 filas), y la volatilidad usa solo retornos entre barras consecutivas, para que un salto sobre un hueco no cuente como un retorno de una hora.
 - **Alternativa rechazada 1: ventanas por filas** (lo que hacía el esqueleto). Entre 2017 y 2024, una ventana de 24 filas abarca más de 24 horas solo entre 0.0% y 2.2% de las veces. En 2025 pasa en el **67.9%** de las barras y en 2026 en el **100%**. La consecuencia es un cambio de distribución entre entrenamiento y prueba que viene del archivo, no del mercado: medida por filas, `vol_168` sale **6.9% más alta** en 2026 y 1.9% más alta en 2025, mientras que entre 2017 y 2024 el sesgo es como máximo de 0.3%.
 - **Alternativa rechazada 2: rellenar con el último precio.** Inventaría barras planas sin volumen en las que el entorno podría abrir o cerrar posiciones a precios que nunca existieron, y deprimiría artificialmente la volatilidad.
-- **Lo que se pierde.** Después de un hueco largo, una ventana no alcanza la mitad mínima de observaciones que exige cada estimador, y esas barras quedan sin observación válida. Son 7, 33 y 14 barras en 2017 a 2019, y **263 en 2025 y 89 en 2026**, que `preparar_fold` descarta. Además, el horizonte de la posición en `env.py` se cuenta en barras: en 2025 y 2026 una operación de "24 barras" puede durar más de 24 horas (limitación declarada en la formulación del entorno).
+- **Lo que se pierde.** Después de un hueco largo, una ventana no alcanza la mitad mínima de observaciones que exige cada estimador, y esas barras quedan sin observación válida. Son 7, 33 y 14 barras en 2017 a 2019, y **263 en 2025 y 89 en 2026**, que `preparar_fold` descarta. Por la misma razón, el horizonte de la posición en `env.py` se mide en horas de calendario desde la apertura y no en filas.
 
 | Año | Barras | Ventanas de 24 filas > 24 h | Ventanas de 168 filas > 168 h | Sesgo de vol_168 por filas | Barras sin observación |
 |---|---|---|---|---|---|
@@ -153,4 +155,4 @@ El retorno absoluto medio varía por hora UTC: el máximo es a las 14:00 (0.598%
 
 - Los regímenes son una descripción ex post con ventana centrada. No son una variable que el agente pueda observar en tiempo real.
 - Las pruebas ADF y KPSS con 38 mil a 65 mil observaciones tienen potencia muy alta: KPSS rechaza estacionariedad ante desviaciones pequeñas. Por eso se reportan ambas pruebas y la conclusión conjunta, no una sola.
-- La auditoría verifica la consistencia interna del archivo. No se contrasta contra otra fuente porque el enunciado prohíbe datos externos de precio.
+- La auditoría verifica la consistencia interna del archivo. No se contrasta contra otra fuente de precios de BTC porque el enunciado fija el archivo de Canvas como la fuente de datos del activo.

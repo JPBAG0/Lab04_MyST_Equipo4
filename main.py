@@ -23,7 +23,7 @@ from stable_baselines3.common.env_checker import check_env  # noqa: E402
 
 from analisis_prueba import analizar_prueba  # noqa: E402
 from analisis_variables import generar_analisis_variables  # noqa: E402
-from data import FOLDS, SEED, DatosFold, auditar_datos, cargar_precios, leer_csv_crudo, preparar_fold  # noqa: E402
+from data import FOLDS, SEED, DatosFold, auditar_datos, cargar_precios, cargar_sp500, leer_csv_crudo, preparar_fold  # noqa: E402
 from eda import generar_eda  # noqa: E402
 from env import ParametrosEnv, TradingEnv  # noqa: E402
 from evaluate import (  # noqa: E402
@@ -32,6 +32,7 @@ from evaluate import (  # noqa: E402
     curva_horaria,
     evaluar,
     exceso_sobre,
+    indexar,
     metricas,
     politica_aleatoria,
     relacion_con_btc,
@@ -90,15 +91,19 @@ def evaluar_tramo(
     bitacora_ref = bitacora_comprar_y_mantener(parte.precios, parametros.capital_inicial)
     referencia = curva_horaria(bitacora_ref, parte.precios, parametros.capital_inicial).rename("comprar_y_mantener")
     de_referencia = metricas(referencia, bitacora_ref)
-    curvas, bitacoras = {"comprar_y_mantener": referencia}, {"comprar_y_mantener": bitacora_ref}
-    resultados = {"comprar_y_mantener": de_referencia}
+    bitacora_sp500, sp500 = indexar(cargar_sp500(), parte.precios, parametros.capital_inicial)
+    de_sp500 = metricas(sp500, bitacora_sp500)
+    curvas = {"comprar_y_mantener": referencia, "indexar_sp500": sp500}
+    bitacoras = {"comprar_y_mantener": bitacora_ref, "indexar_sp500": bitacora_sp500}
+    resultados = {"comprar_y_mantener": de_referencia, "indexar_sp500": de_sp500}
     for nombre, politica in politicas.items():
         env = TradingEnv(parte.precios, parte.observaciones.to_numpy(), sin_ruina)
         resultados[nombre], bitacoras[nombre], curvas[nombre] = evaluar(env, politica, parte.precios, SEED)
     filas = [
         {"fold": datos.fold, "tramo": tramo, "politica": nombre, **resultado,
          **relacion_con_btc(curvas[nombre], parte.precios),
-         **exceso_sobre(resultado, de_referencia, "comprar_y_mantener")}
+         **exceso_sobre(resultado, de_referencia, "comprar_y_mantener"),
+         **exceso_sobre(resultado, de_sp500, "sp500")}
         for nombre, resultado in resultados.items()
     ]
     return pd.DataFrame(filas), curvas, bitacoras
@@ -137,8 +142,8 @@ def correr_fold(
     prueba["elegido_en_validacion"] = prueba["politica"] == elegido
     bitacoras[elegido].to_csv(ARTEFACTOS / f"trade_log_fold_{fold}.csv", index=False)
     contra_benchmarks = {f"agente ({elegido})": curvas[elegido], "comprar y mantener BTC": curvas["comprar_y_mantener"],
-                         "siempre plano (efectivo)": curvas["siempre_plano"]}
-    graficar_capital(contra_benchmarks, f"Fold {fold}: capital en prueba (S&P 500 no disponible: datos externos no permitidos)",
+                         "indexar S&P 500": curvas["indexar_sp500"], "siempre plano (efectivo)": curvas["siempre_plano"]}
+    graficar_capital(contra_benchmarks, f"Fold {fold}: capital en prueba",
                      ARTEFACTOS / f"equity_curves_test_fold_{fold}.png")
     return prueba
 

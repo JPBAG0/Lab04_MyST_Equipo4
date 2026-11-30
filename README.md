@@ -12,8 +12,8 @@ Microestructura y Sistemas de Trading, ITESO, Otoño 2026. Equipo 4.
 | Ian Carlo Escalante Martínez | ianmartinez01 | Formulación de Powell, componente de creencia, contribución, parámetros del entorno, experimentos de diseño, reporte y recorrido del código |
 
 ## Nivel de alcance
-Completo: todos los entregables de las secciones 2 a 4 del enunciado. Dos desviaciones declaradas:
-- El benchmark del S&P 500 no se calcula porque el enunciado no permite datos externos de precio; `indexar()` en `code/evaluate.py` ya lo construye (con el mismo costo y sin cierres futuros) en cuanto se le pase la serie.
+Completo: todos los entregables de las secciones 2 a 4 del enunciado. Dos decisiones declaradas:
+- El benchmark del S&P 500 (sección 3.7) usa la serie diaria `SP500` de FRED, en `data/SP500_FRED.csv`. Es la única fuente externa y solo sirve para comparar: no entra al estado ni a la recompensa del agente, que usan solo el archivo de Canvas (3.1). Sus filas se agregaron a los artefactos de la corrida final sin reentrenar, porque no dependen del agente (detalle en la sección de resultados del reporte); `main.py --prueba` ya las genera.
 - No hay acción de cierre explícita (el cuarto evento de la sección 3.3 es opcional); la posición se cierra por horizonte, stop o take-profit. La razón está en la formulación del reporte.
 
 ## Instalación
@@ -34,6 +34,8 @@ python main.py --prueba
 Hace, en orden: auditoría y análisis exploratorio (`btcusdt_eda.pdf`), análisis de variables por fold (`feature_analysis_fold_k.csv`), `check_env` y líneas base, entrenamiento de DQN y PPO con 3 semillas por fold (`training_curves_fold_k.png`), validación (`validation_results_fold_k.csv`), una sola evaluación en prueba (`trade_log_fold_k.csv`, `equity_curves_test_fold_k.png`, `metrics_summary.csv` con media y desviación entre folds) y el análisis de la prueba con los agentes congelados (`sensibilidad_prueba.csv`, `peores_operaciones.csv`, `mayor_drawdown.csv` y `mayor_drawdown_test.png`). En una PC de 12 núcleos tarda unos 40 minutos (20 de ellos en el análisis de variables). El agente que va a prueba en cada fold es la semilla de DQN con mayor retorno en validación; PPO se reporta como segundo algoritmo.
 
 Reproducibilidad: en la misma máquina, dos corridas con las mismas semillas dan exactamente las mismas cifras. Entre máquinas distintas no: PyTorch en CPU cambia el orden de las sumas según el procesador y el número de hilos, y el entrenamiento diverge. Por ejemplo, la validación del fold 1 con λ = 2 da −62%, −7% y −47% (semillas 42, 43 y 44) en la máquina donde se corrieron los experimentos de diseño y −69%, +8% y −51% en la que corrió la versión final. La diferencia es del mismo tamaño que la dispersión entre semillas, que es la incertidumbre que reportamos.
+
+Metadatos de cada corrida: cada entrenamiento escribe `artifacts/modelos/<algoritmo>_fold<k>_semilla<s>.json` con las versiones de Stable-Baselines3, Gymnasium, PyTorch y NumPy (`versiones()` en `code/train.py`), los pasos, los hiperparámetros y los parámetros del entorno.
 
 Otros comandos:
 - `python main.py` hace lo mismo sin tocar la prueba.
@@ -58,8 +60,8 @@ Lab04_MyST_Equipo4/
 │   ├── experimentos.py       variantes de diseño y ablación en validación
 │   ├── analisis_prueba.py    sensibilidad, peores operaciones y mayor drawdown en prueba
 │   └── plots.py              figuras
-├── data/              Binance_BTCUSDT_1h.csv, tal como está en Canvas
-├── artifacts/         artefactos que genera main.py (los modelos entrenados no se suben)
+├── data/              Binance_BTCUSDT_1h.csv, tal como está en Canvas, y SP500_FRED.csv (solo benchmark)
+├── artifacts/         artefactos que genera main.py (los pesos de los modelos entrenados no se suben)
 ├── tests/             las cuatro pruebas obligatorias y las de variables, métricas, EDA y contribución
 └── docs/              reporte.pdf, walkthrough.pdf, presentacion.pdf, secciones/ y scripts que los arman
 ```
