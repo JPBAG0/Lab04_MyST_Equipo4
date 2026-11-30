@@ -28,7 +28,11 @@ N_FISICAS = 3  # capital relativo, drawdown actual y barras desde el ultimo cier
 
 @dataclass(frozen=True)
 class ParametrosEnv:
-    """Parametros de diseno del entorno. Los valores por defecto son PROVISIONALES."""
+    """Parametros de diseno del entorno; los valores por defecto son los congelados para la corrida final.
+
+    Se eligieron en validacion: docs/secciones/parametros.md (horizonte, stop, take-profit y cortos) y
+    docs/secciones/contribucion.md (contribucion y peso del drawdown).
+    """
 
     horizonte: int = 24  # horas maximas en posicion, contando la barra de entrada
     stop: float = 0.02  # distancia del stop-loss como fraccion del precio de entrada

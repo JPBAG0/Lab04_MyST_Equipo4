@@ -29,9 +29,13 @@ ESTILO = {"font.size": 14, "axes.titlesize": 16, "axes.labelsize": 14, "legend.f
 AZUL, NARANJA, GRIS, ROJO, VERDE = "#1F3A5F", "#D9822B", "#8A949C", "#B03A2E", "#2E7D4F"
 
 
-def guardar(figura: plt.Figure, nombre: str) -> None:
-    """Guarda la figura en docs/figuras/ y la cierra."""
-    figura.tight_layout()
+GRANDE = {"font.size": 18, "axes.titlesize": 19, "axes.labelsize": 18, "legend.fontsize": 18,
+          "xtick.labelsize": 16, "ytick.labelsize": 17}  # figuras que ocupan media diapositiva o menos
+
+
+def guardar(figura: plt.Figure, nombre: str, margen: tuple[float, float, float, float] = (0, 0, 1, 1)) -> None:
+    """Guarda la figura en docs/figuras/ y la cierra; `margen` deja espacio para una leyenda de la figura."""
+    figura.tight_layout(rect=margen)
     figura.savefig(FIGURAS / f"{nombre}.png", dpi=160)
     plt.close(figura)
 
@@ -67,19 +71,19 @@ def figura_ablacion(resumen: pd.DataFrame) -> None:
                  "sin_tendencia": "Sin tendencia", "sin_actividad": "Sin actividad"}
     tabla = resumen.loc[list(variantes)]
     posiciones = np.arange(len(tabla))[::-1]
-    figura, eje = plt.subplots(figsize=(11, 5.2))
-    colores = [AZUL] + [GRIS] * (len(tabla) - 1)
-    eje.barh(posiciones, tabla["retorno_total_mean"] * 100, xerr=tabla["retorno_total_std"] * 100, capsize=5,
-             color=colores, label="Retorno total en validación (media de 4 folds ± desv.)")
-    for y, (_, fila) in zip(posiciones, tabla.iterrows()):
-        eje.text(14, y, f"{fila['operaciones_mean']:.0f} operaciones/año", va="center", fontsize=12)
-    eje.set_yticks(posiciones, list(variantes.values()))
-    eje.axvline(0, color="black", linewidth=0.8)
-    eje.set_xlim(-70, 48)
-    eje.set_xlabel("Retorno total en validación (%)")
-    eje.set_title("Ablación por familia de variables (DQN, λ = 2, 4 folds × 3 semillas)")
-    eje.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False)
-    guardar(figura, "ablacion_familias")
+    etiquetas = [f"{nombre}\n{fila['operaciones_mean']:.0f} operaciones/año"
+                 for nombre, (_, fila) in zip(variantes.values(), tabla.iterrows())]
+    with plt.rc_context(GRANDE):
+        figura, eje = plt.subplots(figsize=(7.2, 6.4))
+        colores = [AZUL] + [GRIS] * (len(tabla) - 1)
+        eje.barh(posiciones, tabla["retorno_total_mean"] * 100, xerr=tabla["retorno_total_std"] * 100, capsize=6,
+                 color=colores, height=0.7)
+        eje.set_yticks(posiciones, etiquetas)
+        eje.axvline(0, color="black", linewidth=1.0)
+        eje.set_xlim(-70, 10)
+        eje.set_xlabel("Retorno en validación (%)\nmedia de 4 folds ± desv. entre folds")
+        eje.set_title("Ablación por familia de variables\n(DQN, λ = 2, 3 semillas)")
+        guardar(figura, "ablacion_familias")
 
 
 def figura_bruto_y_costos(bruto: pd.DataFrame) -> None:
@@ -127,26 +131,27 @@ def figura_horas_faltantes(precios: pd.DataFrame, ventanas: pd.DataFrame) -> Non
 
 def figura_capital_prueba(precios: pd.DataFrame) -> None:
     """Capital del agente elegido contra ambos benchmarks en los 4 folds de prueba, reconstruido de trade_log."""
-    periodos = {1: "2023", 2: "2024", 3: "2025", 4: "2026 (ene-abr)"}
+    periodos = {1: "2023", 2: "2024", 3: "2025", 4: "2026 ene-abr"}
     sp500 = cargar_sp500()
-    figura, ejes = plt.subplots(2, 2, figsize=(12, 7.2))
-    for (fold, periodo), eje in zip(periodos.items(), ejes.flat):
-        tramo = preparar_fold(precios, fold).tramos["test"].precios
-        bitacora = pd.read_csv(ARTEFACTOS / f"trade_log_fold_{fold}.csv")
-        agente = curva_horaria(bitacora, tramo, CAPITAL) / CAPITAL
-        referencia = comprar_y_mantener(tramo, CAPITAL) / CAPITAL
-        indice = indexar(sp500, tramo, CAPITAL)[1] / CAPITAL
-        eje.plot(referencia.index, referencia, color=NARANJA, linewidth=1.4, label="Comprar y mantener BTC")
-        eje.plot(indice.index, indice, color=VERDE, linewidth=1.4, label="Indexar S&P 500")
-        eje.plot(agente.index, agente, color=AZUL, linewidth=1.8, label="Agente (DQN)")
-        eje.axhline(1.0, color=GRIS, linewidth=1.0, linestyle="--", label="Efectivo")
-        eje.set_title(f"Fold {fold} · prueba {periodo}: agente {agente.iloc[-1] - 1:+.0%}")
-        eje.set_ylabel("Capital (inicio = 1)")
-        eje.tick_params(axis="x", labelsize=10)
-        eje.xaxis.set_major_locator(matplotlib.dates.MonthLocator(bymonth=[1, 4, 7, 10]))
-        eje.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b-%y"))
-    ejes.flat[0].legend(loc="upper left", fontsize=11)
-    guardar(figura, "capital_prueba")
+    with plt.rc_context(GRANDE):
+        figura, ejes = plt.subplots(2, 2, figsize=(12, 8.6))
+        for (fold, periodo), eje in zip(periodos.items(), ejes.flat):
+            tramo = preparar_fold(precios, fold).tramos["test"].precios
+            bitacora = pd.read_csv(ARTEFACTOS / f"trade_log_fold_{fold}.csv")
+            agente = curva_horaria(bitacora, tramo, CAPITAL) / CAPITAL
+            referencia = comprar_y_mantener(tramo, CAPITAL) / CAPITAL
+            indice = indexar(sp500, tramo, CAPITAL)[1] / CAPITAL
+            eje.plot(referencia.index, referencia, color=NARANJA, linewidth=1.8, label="Comprar y mantener BTC")
+            eje.plot(indice.index, indice, color=VERDE, linewidth=1.8, label="Indexar S&P 500")
+            eje.plot(agente.index, agente, color=AZUL, linewidth=2.4, label="Agente (DQN)")
+            eje.axhline(1.0, color=GRIS, linewidth=1.2, linestyle="--", label="Efectivo")
+            eje.set_title(f"Fold {fold} · {periodo}: agente {agente.iloc[-1] - 1:+.0%}")
+            eje.set_ylabel("Capital (inicio = 1)")
+            eje.xaxis.set_major_locator(matplotlib.dates.MonthLocator(bymonth=[1, 4, 7, 10]))
+            eje.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b-%y"))
+        lineas, etiquetas = ejes.flat[0].get_legend_handles_labels()
+        figura.legend(lineas, etiquetas, loc="lower center", ncol=4, frameon=False, fontsize=16)
+        guardar(figura, "capital_prueba", margen=(0, 0.06, 1, 1))
 
 
 def main() -> None:
