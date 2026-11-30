@@ -52,12 +52,18 @@ Agente elegido (DQN, semilla 43) en cada fold de prueba y comprar y mantener BTC
 | Operaciones | 100 | 171 | 196 | 39 | 126.5 | 71.1 |
 | Comprar y mantener: retorno total | +155.4% | +119.9% | −7.4% | −10.8% | +64.3% | 86.0 pts |
 | Alfa sobre comprar y mantener | −195.1 pts | −164.9 pts | −16.0 pts | +4.8 pts | −92.8 pts | 101.8 pts |
+| Indexar S&P 500: retorno total | +24.0% | +23.0% | +16.1% | +4.4% | +16.9% | 9.0 pts |
+| Indexar S&P 500: Sharpe | 1.70 | 1.69 | 0.87 | 1.02 | 1.32 | 0.44 |
+| Indexar S&P 500: drawdown máximo | −10.3% | −8.5% | −18.9% | −9.1% | −11.7% | 4.9 pts |
+| Alfa sobre el S&P 500 | −63.7 pts | −68.0 pts | −39.6 pts | −10.5 pts | −45.4 pts | 26.5 pts |
 
-El benchmark del S&P 500 no se calcula: el enunciado no permite datos externos de precio y el archivo de Canvas solo trae BTCUSDT. `indexar()` en `code/evaluate.py` lo construye (mismas fechas, mismo costo, solo cierres ya publicados) en cuanto se le pase la serie, y está probado a mano en `tests/test_metricas.py`.
+El S&P 500 se indexa con la serie diaria de FRED (`data/SP500_FRED.csv`, sección de datos), solo como referencia: no entra al estado ni a la recompensa del agente. `indexar()` en `code/evaluate.py` lo construye con las mismas fechas, el mismo costo de 0.125% por lado y solo cierres ya publicados (probado a mano en `tests/test_metricas.py`). Es el índice de precio, sin dividendos. Ninguna de las 24 corridas de DQN y PPO ni de las líneas base le gana en prueba; solo comprar y mantener BTC lo supera, en 2023 y 2024.
 
-![Capital del agente contra comprar y mantener en los cuatro folds de prueba](../figuras/capital_prueba.png)
+Las filas del S&P 500 se agregaron a `metrics_summary.csv` y `validation_results_fold_k.csv` de esta corrida sin reentrenar, con las mismas funciones de `main.py`: el benchmark no depende del agente, y la reconstrucción de comprar y mantener y del agente elegido a partir de `trade_log_fold_k.csv` reproduce exactamente las cifras guardadas. `python main.py --prueba` ya genera esas filas directamente.
 
-Las figuras por fold, con siempre plano como tercera referencia, están en `artifacts/equity_curves_test_fold_k.png`.
+![Capital del agente contra comprar y mantener BTC e indexar al S&P 500 en los cuatro folds de prueba](../figuras/capital_prueba.png)
+
+Las figuras por fold, con siempre plano como cuarta referencia, están en `artifacts/equity_curves_test_fold_k.png`.
 
 ### Ganancia bruta contra costos
 

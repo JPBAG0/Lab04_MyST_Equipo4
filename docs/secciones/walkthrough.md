@@ -22,7 +22,7 @@ Las semillas se fijan en `data.SEED = 42`; las corridas usan 42, 43 y 44. Las ve
 
 | Archivo | Responsabilidad |
 |---|---|
-| `code/data.py` | Lectura y auditoría del CSV, limpieza, variables causales, folds walk-forward y normalización por fold |
+| `code/data.py` | Lectura y auditoría del CSV, limpieza, variables causales, folds walk-forward, normalización por fold y carga del S&P 500 (solo benchmark) |
 | `code/eda.py` | Análisis exploratorio con datos de entrenamiento: regímenes, distribución de retornos, autocorrelación y estacionariedad (`btcusdt_eda.pdf`) |
 | `code/analisis_variables.py` | Información mutua, correlaciones, persistencia y estacionariedad de cada variable por fold (`feature_analysis_fold_k.csv`) y la regla de selección del estado |
 | `code/creencia.py` | Componente de creencia del estado: volatilidad bayesiana con su incertidumbre |
